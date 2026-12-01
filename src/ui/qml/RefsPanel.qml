@@ -60,6 +60,18 @@ Rectangle {
             boundsBehavior: Flickable.StopAtBounds
             model: refsPanel.model
 
+            // The space above the remote branches. It puts them and the
+            // sections after them at the bottom, when all rows fit.
+            property real gap: 0
+
+            // Not a binding: the gap is a part of the content height.
+            function updateGap() {
+                gap = Math.max(0, height - (contentHeight - gap))
+            }
+
+            onHeightChanged: updateGap()
+            onContentHeightChanged: updateGap()
+
             Controls.ScrollBar.vertical: ThinScrollBar { thickness: 6 }
 
             delegate: Item {
@@ -85,6 +97,8 @@ Rectangle {
                 required property bool merged
 
                 readonly property bool isHeader: kind === root.kindHeader
+                // Keep in sync with RefsModel::Section.
+                readonly property real gap: isHeader && section === 1 ? listView.gap : 0
                 readonly property bool isBranch: kind === root.kindBranch
                                                  || kind === root.kindRemoteBranch
                 readonly property bool hovered: mouse.containsMouse || addMouse.containsMouse
@@ -106,10 +120,11 @@ Rectangle {
                         && pullRequests.current.number === number)
 
                 width: ListView.view.width
-                height: isHeader ? 30 : 26
+                height: (isHeader ? 30 : 26) + gap
 
                 Rectangle {
                     anchors.fill: parent
+                    anchors.topMargin: row.gap
                     anchors.leftMargin: 4
                     anchors.rightMargin: 4
                     radius: 5
@@ -127,6 +142,7 @@ Rectangle {
                 Rectangle {
                     visible: row.isHeader && row.index > 0
                     anchors.top: parent.top
+                    anchors.topMargin: row.gap
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.leftMargin: 10
@@ -139,6 +155,7 @@ Rectangle {
                     id: mouse
 
                     anchors.fill: parent
+                    anchors.topMargin: row.gap
                     hoverEnabled: true
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     refName: row.draggable ? row.refName : ""
@@ -163,6 +180,7 @@ Rectangle {
                     id: drop
 
                     anchors.fill: parent
+                    anchors.topMargin: row.gap
                     enabled: row.refName !== ""
                              && (row.isBranch || row.kind === root.kindRemoteGroup)
                     keys: ["gittyup/ref"]
@@ -182,6 +200,7 @@ Rectangle {
 
                 RowLayout {
                     anchors.fill: parent
+                    anchors.topMargin: row.gap
                     anchors.leftMargin: 10 + Math.max(0, row.depth - 1) * 14
                     anchors.rightMargin: 12
                     spacing: 6
