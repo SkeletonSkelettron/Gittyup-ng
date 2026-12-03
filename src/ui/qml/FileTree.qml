@@ -85,7 +85,7 @@ TreeView {
                 anchors.verticalCenter: parent.verticalCenter
                 text: node.display
                 color: node.edit === detailView.selectedFile ? Theme.accent : Theme.text
-                font.pixelSize: 12
+                font.pixelSize: 13
             }
         }
     }
