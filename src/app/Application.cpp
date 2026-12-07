@@ -215,7 +215,9 @@ Application::Application(int &argc, char **argv, bool haltOnParseError)
   // of FreeType, on all platforms. The distance fields of Qt Quick are blurry
   // at small sizes and the full hinting of Windows is jagged. Inter looks the
   // same everywhere, the system fonts draw what it has no glyphs for, like
-  // Georgian.
+  // Georgian. Its hinting rounds the height of the small letters to the
+  // pixels as with ttfautohint -x 0: rounding it up more often below 15
+  // pixels made the letters of 13 pixels 13% taller, but not wider.
   QFont font = QApplication::font();
   int inter = QFontDatabase::addApplicationFont(":/fonts/Inter-Regular.ttf");
   QFontDatabase::addApplicationFont(":/fonts/Inter-SemiBold.ttf");
