@@ -1808,6 +1808,8 @@ void RepoView::revert(const git::Commit &commit) {
   if (checkForConflicts(parent, tr("revert")))
     return;
 
+  // The revert is a change of the user, like git makes it: they are its
+  // author too, now.
   git::Signature committer = mRepo.defaultSignature(
       nullptr, mDetails->overrideUser(), mDetails->overrideEmail());
 
@@ -1823,10 +1825,9 @@ void RepoView::revert(const git::Commit &commit) {
       mergeAbort(parent);
     });
     connect(dialog, &QDialog::accepted, this,
-            [this, dialog, parent, suspended, commit, committer] {
+            [this, dialog, parent, suspended, committer] {
               resumeLogTimer(suspended);
-              // TODO: or doing it differently
-              this->commit(commit.author(), committer, dialog->message(),
+              this->commit(committer, committer, dialog->message(),
                            git::AnnotatedCommit(), parent);
             });
 
@@ -1835,7 +1836,7 @@ void RepoView::revert(const git::Commit &commit) {
   }
 
   // Automatically commit with the default message.
-  this->commit(commit.author(), committer, msg, git::AnnotatedCommit(), parent);
+  this->commit(committer, committer, msg, git::AnnotatedCommit(), parent);
 }
 
 void RepoView::cherryPick(const git::Commit &commit) {

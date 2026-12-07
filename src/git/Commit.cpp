@@ -291,6 +291,18 @@ bool Commit::revert() const {
     return false;
   }
 
+  // Nothing is staged when the branch doesn't have the changes, like when
+  // the commit is on another branch or reverted already. git doesn't commit
+  // nothing either.
+  if (result.exitCode == 0 && repo.stagedChangesError().isEmpty()) {
+    repo.cleanupState();
+    emit repo.notifier()->gitCommandFailed(
+        tr("revert commit"),
+        tr("Nothing to revert: the current branch doesn't have the changes of "
+           "the commit."));
+    return false;
+  }
+
   return true;
 }
 

@@ -23,7 +23,7 @@ class TestCommitAuthorCommitter : public QObject {
 private slots:
   void initTestCase();
   void testCherryPickAuthorEmailPreservance();
-  void testRevertAuthorEmailPreservance();
+  void testRevertAuthorIsUser();
   void cleanupTestCase();
 
 private:
@@ -73,11 +73,11 @@ void TestCommitAuthorCommitter::testCherryPickAuthorEmailPreservance() {
 }
 
 /*!
- * \brief TestCommitAuthorCommitter::testRevertAuthorEmailPreservance
- * Test reverting a commit and check that author did not change and the commiter
- * is the current user
+ * \brief TestCommitAuthorCommitter::testRevertAuthorIsUser
+ * Test reverting a commit and check that the current user is its author and
+ * committer, like git makes it
  */
-void TestCommitAuthorCommitter::testRevertAuthorEmailPreservance() {
+void TestCommitAuthorCommitter::testRevertAuthorIsUser() {
   INIT_REPO("CherryPickAuthorEmail.zip");
 
   git::Commit commit =
@@ -106,10 +106,12 @@ void TestCommitAuthorCommitter::testRevertAuthorEmailPreservance() {
   c = branch.annotatedCommit().commit();
   QCOMPARE(c.message(), "Revert \"commit\"\n\nThis reverts commit "
                         "710846db7a1fbd583975da0a6c10f9c2964ebd08.");
-  QCOMPARE(c.author().email(), "test.author@test.com");
-  QCOMPARE(c.author().name(), "TestAuthor");
 
+  // Not the author of the reverted commit, nor its time.
   git::Signature signature = repo.defaultSignature();
+  QCOMPARE(c.author().email(), signature.email());
+  QCOMPARE(c.author().name(), signature.name());
+  QVERIFY(c.author().date() > commit.author().date());
   QCOMPARE(c.committer().email(), signature.email());
   QCOMPARE(c.committer().name(), signature.name());
 

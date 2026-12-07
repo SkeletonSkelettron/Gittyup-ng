@@ -22,9 +22,9 @@
 using namespace Test;
 using namespace QTest;
 
-// Reverts commits that conflict and that can't be reverted, and refuses
-// staged changes like cherry-picking. Reverting without a conflict is in
-// CommitAuthorCommitter.
+// Reverts commits that conflict, that can't be reverted and that change
+// nothing, and refuses staged changes like cherry-picking. Reverting without
+// a conflict is in CommitAuthorCommitter.
 class TestRevert : public QObject {
   Q_OBJECT
 
@@ -35,6 +35,7 @@ private slots:
   void viewShowsConflict();
   void stagedChangesAreKept();
   void stagedSubmoduleIsKept();
+  void nothingToRevert();
   void cleanupTestCase();
 
 private:
@@ -177,6 +178,28 @@ void TestRevert::stagedSubmoduleIsKept() {
   QCOMPARE(git({"diff", "--cached", "--name-only", "--ignore-submodules=none"}),
            QString("sm"));
   git({"config", "--unset", "diff.ignoreSubmodules"});
+}
+
+// A commit whose changes the branch doesn't have, like one of another
+// branch, reverts nothing. git doesn't commit nothing, nor does the view.
+void TestRevert::nothingToRevert() {
+  git({"reset", "-q"});
+  QString current = mRepo->head().name();
+  git({"checkout", "-q", "-b", "elsewhere"});
+  commit("elsewhere.txt", "elsewhere\n");
+  git::Commit other = mRepo->head().target();
+  git({"checkout", "-q", current});
+  mRepo->index().read();
+
+  git::Id head = mRepo->head().target().id();
+  QSignalSpy failed(mRepo->notifier(),
+                    &git::RepositoryNotifier::gitCommandFailed);
+  mWindow->currentView()->revert(other);
+
+  QCOMPARE(failed.count(), 1);
+  QVERIFY(failed.first().at(1).toString().startsWith("Nothing to revert"));
+  QCOMPARE(mRepo->state(), int(GIT_REPOSITORY_STATE_NONE));
+  QCOMPARE(mRepo->head().target().id(), head);
 }
 
 void TestRevert::cleanupTestCase() {
