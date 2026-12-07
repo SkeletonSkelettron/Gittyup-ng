@@ -593,11 +593,13 @@ Rectangle {
                                 maxWidth: root.refsWidth - (more.visible ? more.width + 12 : 8)
 
                                 // Drag the branch onto another, like in GitKraken.
+                                // A click fades the commits of the other branches
+                                // out, and a click again shows them again.
                                 RefDragArea {
                                     anchors.fill: parent
                                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                                     refName: badge.ref.qualified || ""
-                                    cursorShape: refName !== "" ? Qt.OpenHandCursor
+                                    cursorShape: refName !== "" ? Qt.PointingHandCursor
                                                                 : Qt.ArrowCursor
                                     onPressed: listView.forceActiveFocus()
                                     onClicked: (event) => {
@@ -608,6 +610,8 @@ Rectangle {
                                             commitList.showContextMenu(row.index, p.x, p.y)
                                         } else {
                                             commitList.click(row.index, event.modifiers)
+                                            if (refName !== "")
+                                                commitList.focusReference(refName)
                                         }
                                     }
                                 }

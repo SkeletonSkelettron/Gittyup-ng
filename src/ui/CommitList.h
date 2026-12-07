@@ -107,6 +107,10 @@ public:
   void setCommits(const QList<git::Commit> &commits);
 
   void selectReference(const git::Reference &ref);
+  // Fades the commits out that the branch or tag with the qualified 'name'
+  // doesn't have, like the ones of other branches. Focusing it again shows
+  // them again.
+  Q_INVOKABLE void focusReference(const QString &name);
   void resetSelection(bool spontaneous = false);
   void selectFirstCommit(bool spontaneous = false);
   Q_INVOKABLE void selectCommitRelative(int offset);

@@ -291,6 +291,55 @@ public:
                        {CommitList::Role::DimmedRole});
   }
 
+  // Fades the commits out that the branch or tag with the qualified 'name'
+  // doesn't have, until it's focused again or another one is.
+  void setFocusReference(const QString &name) {
+    mFocus = (name == mFocus) ? QString() : name;
+    resetFocus();
+
+    if (!mRows.isEmpty())
+      emit dataChanged(index(0, 0), index(mRows.size() - 1, 0),
+                       {CommitList::Role::DimmedRole});
+  }
+
+  bool isFocusing() const { return !mFocused.isEmpty(); }
+
+  // Whether the focused reference has the commit in 'row'. The graph sorts
+  // the children before their parents: the parents of the commits that it
+  // has are added row after row, up to the row.
+  bool isFocused(int row) const {
+    for (; mFocusRows <= row && mFocusRows < mRows.size(); ++mFocusRows) {
+      const git::Commit &commit = mRows.at(mFocusRows).commit;
+      if (!commit.isValid() || !mFocused.contains(commit.id()))
+        continue;
+
+      for (const git::Commit &parent : commit.parents())
+        mFocused.insert(parent.id());
+    }
+
+    // The uncommitted changes stay.
+    const git::Commit &commit = mRows.at(row).commit;
+    return !commit.isValid() || mFocused.contains(commit.id());
+  }
+
+  // Start over from the commit of the focused reference, for new rows and
+  // after the reference moved. A removed one isn't focused anymore.
+  void resetFocus() {
+    mFocused.clear();
+    mFocusRows = 0;
+    if (mFocus.isEmpty())
+      return;
+
+    git::Reference ref = mRepo.lookupRef(mFocus);
+    git::Commit target = ref.isValid() ? ref.target() : git::Commit();
+    if (!target.isValid()) {
+      mFocus.clear();
+      return;
+    }
+
+    mFocused.insert(target.id());
+  }
+
   // Whether the commit in 'row' matches the text of every column.
   bool isHighlighted(int row) const {
     const git::Commit &commit = mRows.at(row).commit;
@@ -538,7 +587,8 @@ public:
       }
 
       case CommitList::Role::DimmedRole:
-        return isHighlighting() && !isHighlighted(index.row());
+        return (isHighlighting() && !isHighlighted(index.row())) ||
+               (isFocusing() && !isFocused(index.row()));
 
       default:
         return status ? QVariant() : commitData(row.commit, role, mRefs);
@@ -965,6 +1015,7 @@ private:
     mParents = std::move(result.parents);
     mRows = std::move(result.rows);
     mWalker = std::move(result.walker);
+    resetFocus();
     DebugRefresh("");
     endResetModel();
     emit loadingChanged(false);
@@ -985,6 +1036,11 @@ private:
 
   QString mPathspec;
   QMap<QString, QString> mHighlight;
+  // The qualified name of the focused reference, and the commits that it has
+  // in the rows up to mFocusRows.
+  QString mFocus;
+  mutable QSet<git::Id> mFocused;
+  mutable int mFocusRows = 0;
   git::Reference mRef;
   git::RevWalk mWalker;
   git::Repository mRepo;
@@ -1291,6 +1347,10 @@ void CommitList::selectReference(const git::Reference &ref) {
   } else {
     selectRange(ref.target().id().toString());
   }
+}
+
+void CommitList::focusReference(const QString &name) {
+  static_cast<CommitModel *>(mModel)->setFocusReference(name);
 }
 
 void CommitList::resetSelection(bool spontaneous) {
