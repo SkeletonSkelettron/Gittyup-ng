@@ -8,6 +8,7 @@
 //
 
 #include "Test.h"
+#include "dialogs/ConfirmDialog.h"
 #include "git/Commit.h"
 #include "git/Index.h"
 #include "git/Reference.h"
@@ -22,9 +23,24 @@
 using namespace Test;
 using namespace QTest;
 
+namespace {
+
+// The dialog that the view shows.
+ConfirmDialog *confirmDialog(QWidget *parent) {
+  for (ConfirmDialog *dialog : parent->findChildren<ConfirmDialog *>()) {
+    if (dialog->isVisible())
+      return dialog;
+  }
+
+  return nullptr;
+}
+
+} // namespace
+
 // Reverts commits that conflict, that can't be reverted and that change
-// nothing, and refuses staged changes like cherry-picking. Reverting without
-// a conflict is in CommitAuthorCommitter.
+// nothing, asks before it reverts a commit of another branch, and refuses
+// staged changes like cherry-picking. Reverting without a conflict is in
+// CommitAuthorCommitter.
 class TestRevert : public QObject {
   Q_OBJECT
 
@@ -181,7 +197,8 @@ void TestRevert::stagedSubmoduleIsKept() {
 }
 
 // A commit whose changes the branch doesn't have, like one of another
-// branch, reverts nothing. git doesn't commit nothing, nor does the view.
+// branch, reverts nothing. The view asks before it reverts a commit of
+// another branch. git doesn't commit nothing, nor does the view.
 void TestRevert::nothingToRevert() {
   git({"reset", "-q"});
   QString current = mRepo->head().name();
@@ -194,7 +211,23 @@ void TestRevert::nothingToRevert() {
   git::Id head = mRepo->head().target().id();
   QSignalSpy failed(mRepo->notifier(),
                     &git::RepositoryNotifier::gitCommandFailed);
-  mWindow->currentView()->revert(other);
+  RepoView *view = mWindow->currentView();
+
+  // Not without the answer.
+  view->revert(other);
+  ConfirmDialog *dialog = confirmDialog(view);
+  QVERIFY(dialog);
+  QVERIFY(dialog->text().contains(other.shortId()));
+  QVERIFY(dialog->text().contains(current));
+  dialog->reject();
+  QCOMPARE(failed.count(), 0);
+  QCOMPARE(mRepo->state(), int(GIT_REPOSITORY_STATE_NONE));
+  QCOMPARE(mRepo->head().target().id(), head);
+
+  view->revert(other);
+  dialog = confirmDialog(view);
+  QVERIFY(dialog);
+  dialog->accept();
 
   QCOMPARE(failed.count(), 1);
   QVERIFY(failed.first().at(1).toString().startsWith("Nothing to revert"));

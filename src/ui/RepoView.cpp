@@ -1796,6 +1796,60 @@ void RepoView::revert(const git::Commit &commit) {
   if (!commit.isValid())
     return;
 
+  // git reverts on the current branch, also a commit that isn't on it. That
+  // was most likely meant for the branch of the commit: ask first.
+  git::Reference head = mRepo.head();
+  git::Commit current = head.isValid() ? head.target() : git::Commit();
+  auto contains = [this, &commit](const git::Commit &tip) {
+    git::Commit base =
+        tip.isValid() ? mRepo.mergeBase(tip, commit) : git::Commit();
+    return base.isValid() && base.id() == commit.id();
+  };
+
+  if (!current.isValid() || contains(current)) {
+    revertOnHead(commit);
+    return;
+  }
+
+  // The branch that is looked at has the commit, usually.
+  git::Reference selected = reference();
+  QString owner;
+  if (selected.isValid() && !selected.isHead() &&
+      selected.qualifiedName() != head.qualifiedName() &&
+      contains(selected.target()))
+    owner = selected.name();
+
+  QString name = head.isLocalBranch() ? head.name() : QString("HEAD");
+  QString where = head.isLocalBranch()
+                      ? tr("the current branch %1").arg(name)
+                      : tr("the detached HEAD");
+  QString id = QString("%1 \"%2\"").arg(commit.shortId(), commit.summary());
+
+  ConfirmDialog *dialog = new ConfirmDialog(this);
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  dialog->setTitle(tr("Revert Commit of Another Branch?"));
+  dialog->setText(
+      owner.isEmpty()
+          ? tr("The commit %1 isn't on %2. Revert it on %2?").arg(id, where)
+          : tr("The commit %1 is on %2, not on %3. Revert it on %3?")
+                .arg(id, owner, where));
+  dialog->setInformativeText(
+      owner.isEmpty()
+          ? tr("git reverts on the current branch. To revert it on its own "
+               "branch, check out that branch first.")
+          : tr("git reverts on the current branch. To revert it on %1, check "
+               "out %1 first.")
+                .arg(owner));
+  dialog->setAcceptText(tr("Revert on %1").arg(name));
+  dialog->setWarning(true);
+
+  connect(dialog, &QDialog::accepted, this,
+          [this, commit] { revertOnHead(commit); });
+
+  dialog->show();
+}
+
+void RepoView::revertOnHead(const git::Commit &commit) {
   QString link = commit.link();
   LogEntry *parent = addLogEntry(link, tr("Revert"));
 

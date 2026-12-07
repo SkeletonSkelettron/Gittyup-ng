@@ -257,6 +257,7 @@ public:
   void squash(const git::AnnotatedCommit &upstream, LogEntry *parent);
 
   // revert
+  // git reverts on the current branch. A commit that isn't on it asks first.
   void revert(const git::Commit &commit);
 
   // cherry-pick
@@ -470,6 +471,9 @@ private:
                             bool recursive, git_reset_t type);
 
   bool checkForConflicts(LogEntry *parent, const QString &action);
+
+  // Revert the commit on the current branch, without asking.
+  void revertOnHead(const git::Commit &commit);
 
   git::Signature getSignature(const ContributorInfo &info);
 
