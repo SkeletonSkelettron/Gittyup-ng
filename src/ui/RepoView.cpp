@@ -651,15 +651,18 @@ void RepoView::takeConflictSide(const QStringList &files,
   bool ours = (side == git::Index::Ours);
   ConfirmDialog *dialog = new ConfirmDialog(this);
   dialog->setAttribute(Qt::WA_DeleteOnClose);
-  dialog->setTitle(ours ? tr("Take Ours?") : tr("Take Theirs?"));
+  dialog->setTitle(ours ? tr("Take Current?") : tr("Take Incoming?"));
   dialog->setText(
-      ours ? tr("Resolve the conflicts with our version of the files?")
-           : tr("Resolve the conflicts with their version of the files?"));
+      ours ? tr("Resolve the conflicts with the current version of the files?")
+           : tr("Resolve the conflicts with the incoming version of the "
+                "files?"));
   dialog->setInformativeText(
-      ours ? tr("Their changes and your edits of the conflicts are lost.")
-           : tr("Our changes and your edits of the conflicts are lost."));
+      ours ? tr("The incoming changes and your edits of the conflicts are "
+                "lost.")
+           : tr("The current changes and your edits of the conflicts are "
+                "lost."));
   dialog->setDetailedText(files.join('\n'));
-  dialog->setAcceptText(ours ? tr("Take Ours") : tr("Take Theirs"));
+  dialog->setAcceptText(ours ? tr("Take Current") : tr("Take Incoming"));
   dialog->setDanger(true);
 
   connect(dialog, &QDialog::accepted, this, [this, files, side] {

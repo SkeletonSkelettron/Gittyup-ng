@@ -82,6 +82,12 @@ public:
   // default message
   QString message() const;
 
+  // The names of the sides of conflicts, the current one and the incoming
+  // one: the branch of HEAD and the merged branch or the picked commit. A
+  // rebase replays the commits of its branch onto the other side, which is
+  // the current one. A name is empty when it isn't known.
+  QPair<QString, QString> conflictSides() const;
+
   // config
   Config gitConfig() const;
   Config appConfig() const;

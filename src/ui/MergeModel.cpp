@@ -204,6 +204,14 @@ void MergeModel::load(const QString &path) {
     mConflicts.clear();
   } else {
     splitConflicts();
+
+    // git calls the sides HEAD and by the hash of the commit that the merge
+    // passes it. Show the names of the menu of the files instead.
+    QPair<QString, QString> sides = repo.conflictSides();
+    if (!sides.first.isEmpty())
+      mLabels[0] = sides.first;
+    if (!sides.second.isEmpty())
+      mLabels[1] = sides.second;
   }
 
   mSides[0]->reset();

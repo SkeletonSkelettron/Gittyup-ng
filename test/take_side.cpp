@@ -148,6 +148,10 @@ void TestTakeSide::menu() {
   RepoView *view = window.currentView();
   refresh(view);
 
+  // The sides have the names of the branches.
+  QString current = QString("Take current (%1)").arg(repo->head().name());
+  QString incoming = "Take incoming (other)";
+
   auto action = [](QMenu &menu, const QString &text) -> QAction * {
     for (QAction *action : menu.actions()) {
       if (action->text() == text)
@@ -158,18 +162,18 @@ void TestTakeSide::menu() {
 
   // Not for a file that doesn't conflict.
   FileContextMenu plain(view, {"new.txt"}, git::Index());
-  QVERIFY(!action(plain, "Take Ours"));
-  QVERIFY(!action(plain, "Take Theirs"));
+  QVERIFY(!action(plain, current));
+  QVERIFY(!action(plain, incoming));
 
   // Also for a file that they deleted.
   FileContextMenu deleted(view, {"g.txt"}, git::Index());
-  QVERIFY(hasAction(deleted, "Take Ours"));
-  QVERIFY(hasAction(deleted, "Take Theirs"));
+  QVERIFY(hasAction(deleted, current));
+  QVERIFY(hasAction(deleted, incoming));
 
   // The lists of the details give no index.
   FileContextMenu menu(view, {"f.txt"}, git::Index());
-  QVERIFY(action(menu, "Take Ours"));
-  QAction *theirs = action(menu, "Take Theirs");
+  QVERIFY(action(menu, current));
+  QAction *theirs = action(menu, incoming);
   QVERIFY(theirs);
 
   theirs->trigger();
@@ -212,12 +216,13 @@ void TestTakeSide::conflictKinds() {
   RepoView *view = window.currentView();
   refresh(view);
 
+  QString current = QString("Take current (%1)").arg(repo->head().name());
   git::Index index = repo->index();
   for (const QString &file : {"added.txt", "deleted.txt"}) {
     QCOMPARE(index.isStaged(file), git::Index::Conflicted);
     FileContextMenu menu(view, {file}, git::Index());
-    QVERIFY(hasAction(menu, "Take Ours"));
-    QVERIFY(hasAction(menu, "Take Theirs"));
+    QVERIFY(hasAction(menu, current));
+    QVERIFY(hasAction(menu, "Take incoming (other)"));
   }
 
   // Our side deleted it.

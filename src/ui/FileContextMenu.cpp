@@ -284,7 +284,7 @@ void FileContextMenu::handleUncommittedChanges(const git::Index &index,
           break;
 
         case git::Index::Conflicted:
-          // Taken with Take Ours or Take Theirs below.
+          // Taken with Take current or Take incoming below.
           break;
       }
     }
@@ -307,12 +307,23 @@ void FileContextMenu::handleUncommittedChanges(const git::Index &index,
   }
 
   if (!conflicted.isEmpty()) {
-    addAction(tr("Take Ours"), [view, conflicted] {
-      view->takeConflictSide(conflicted, git::Index::Ours);
-    });
-    addAction(tr("Take Theirs"), [view, conflicted] {
-      view->takeConflictSide(conflicted, git::Index::Theirs);
-    });
+    // Name the sides like editors do: the branch of HEAD, or the one that a
+    // rebase replays onto, is current. What comes onto it is incoming.
+    QPair<QString, QString> sides = repo.conflictSides();
+    auto text = [](const QString &plain, const QString &named, QString name) {
+      // An ampersand would underline the next letter.
+      return name.isEmpty() ? plain : named.arg(name.replace('&', "&&"));
+    };
+
+    addAction(text(tr("Take current"), tr("Take current (%1)"), sides.first),
+              [view, conflicted] {
+                view->takeConflictSide(conflicted, git::Index::Ours);
+              });
+    addAction(
+        text(tr("Take incoming"), tr("Take incoming (%1)"), sides.second),
+        [view, conflicted] {
+          view->takeConflictSide(conflicted, git::Index::Theirs);
+        });
 
     addSeparator();
   }

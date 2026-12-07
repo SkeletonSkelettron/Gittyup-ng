@@ -70,6 +70,57 @@ namespace git {
 
 namespace {
 
+// The text of a file of git, like .git/rebase-merge/onto.
+QString readGitFile(const QDir &dir, const QString &name) {
+  QFile file(dir.filePath(name));
+  if (!file.open(QFile::ReadOnly))
+    return QString();
+
+  return QString::fromUtf8(file.readAll()).trimmed();
+}
+
+// "main", "origin/main" or "v1.0" for the full name of a reference.
+QString shortRefName(const QString &name) {
+  for (const QString &prefix :
+       {QStringLiteral("refs/heads/"), QStringLiteral("refs/remotes/"),
+        QStringLiteral("refs/tags/")}) {
+    if (name.startsWith(prefix))
+      return name.mid(prefix.length());
+  }
+
+  return name;
+}
+
+// The name of the commit with the id 'hex': 'name' when a reference with it
+// points to the commit, or a local branch, a remote branch or a tag that
+// does, or the short id.
+QString commitName(const Repository &repo, const QString &hex,
+                   const QString &name) {
+  if (hex.isEmpty())
+    return QString();
+
+  QString best;
+  int rank = 3;
+  for (const Reference &ref : repo.refs()) {
+    if (ref.targetId().toString() != hex)
+      continue;
+
+    if (!name.isEmpty() && ref.name() == name)
+      return name;
+
+    int kind = ref.isLocalBranch()    ? 0
+               : ref.isRemoteBranch() ? 1
+               : ref.isTag()          ? 2
+                                      : 3;
+    if (kind < rank) {
+      rank = kind;
+      best = ref.name();
+    }
+  }
+
+  return !best.isEmpty() ? best : hex.left(7);
+}
+
 // Whether git itself opens the repository at 'path'. A repository is opened
 // again and again, by the watcher of a new tab too, and starting git took
 // seconds there while other programs started. Remember the ones it opens.
@@ -304,6 +355,46 @@ QString Repository::message() const {
   QString msg = QString::fromUtf8(buf.ptr, buf.size);
   git_buf_dispose(&buf);
   return msg;
+}
+
+QPair<QString, QString> Repository::conflictSides() const {
+  // A rebase checks out the commit that it rebases onto and replays the
+  // commits of its branch onto it. libgit2 writes the name of the commit too.
+  for (const QString &name : {QStringLiteral("rebase-merge"),
+                              QStringLiteral("rebase-apply")}) {
+    QDir rebase(dir().filePath(name));
+    if (!rebase.exists())
+      continue;
+
+    QString onto = commitName(*this, readGitFile(rebase, "onto"),
+                              shortRefName(readGitFile(rebase, "onto_name")));
+    QString head = readGitFile(rebase, "head-name");
+    return {onto, head.startsWith("refs/heads/") ? head.mid(11) : QString()};
+  }
+
+  Reference head = this->head();
+  QString current =
+      head.isValid() && head.isLocalBranch() ? head.name() : QString();
+
+  // The message names the merged branch, like "Merge branch 'feature'". A
+  // pull merges the local name of a branch "of" a URL: its remote branch has
+  // the commit.
+  if (Reference merged = lookupRef("MERGE_HEAD")) {
+    static const QRegularExpression re(
+        "^Merge (?:branch|remote-tracking branch|tag) '([^']+)'(?! of )");
+    QString name = re.match(message()).captured(1);
+    return {current, commitName(*this, merged.targetId().toString(), name)};
+  }
+
+  // A picked or reverted commit, by its id: the current branch may point to
+  // the reverted one.
+  for (const QString &name : {QStringLiteral("CHERRY_PICK_HEAD"),
+                              QStringLiteral("REVERT_HEAD")}) {
+    if (Reference picked = lookupRef(name))
+      return {current, picked.targetId().toString().left(7)};
+  }
+
+  return {current, QString()};
 }
 
 // Config file used for git specific configs
