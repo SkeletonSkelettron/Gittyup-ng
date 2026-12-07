@@ -233,7 +233,9 @@ Rectangle {
                         text: row.name
                         elide: row.kind === root.kindPullRequest || row.kind === root.kindEmpty
                                ? Text.ElideRight : Text.ElideMiddle
+                        // The checked out branch stands out in white on the dark themes.
                         color: row.isHeader || row.kind === root.kindEmpty ? Theme.textMuted
+                               : row.isHead && Theme.dark ? "#ffffff"
                                : row.highlighted ? Theme.selectedText : Theme.text
                         font.pixelSize: row.isHeader ? 11 : 13
                         font.italic: row.kind === root.kindEmpty
