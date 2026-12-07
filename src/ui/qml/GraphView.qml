@@ -562,7 +562,23 @@ Rectangle {
                         height: parent.height
                         clip: true
 
+                        // Join the references to the node, like GitKraken. The
+                        // graph draws the rest of the line, on the same row of
+                        // pixels.
+                        Rectangle {
+                            visible: badge.visible
+                            x: refRow.x + refRow.width
+                            y: Math.floor(parent.height / 2)
+                            width: parent.width - x
+                            height: 1
+                            // Fainter than the lanes, like in CommitGraphItem.
+                            color: Qt.rgba(row.laneColor.r, row.laneColor.g,
+                                           row.laneColor.b, 0.5)
+                        }
+
                         Row {
+                            id: refRow
+
                             anchors.right: parent.right
                             anchors.rightMargin: 6
                             anchors.verticalCenter: parent.verticalCenter
@@ -647,6 +663,7 @@ Rectangle {
                         status: row.isStatus || false
                         statusColor: Theme.textMuted
                         textColor: "#FFFFFF"
+                        connected: badge.visible
                     }
 
                     // Message or uncommitted changes.

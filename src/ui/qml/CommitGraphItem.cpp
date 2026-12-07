@@ -8,6 +8,7 @@
 #include "CommitGraphItem.h"
 #include <QPainter>
 #include <QPainterPath>
+#include <QtMath>
 
 namespace {
 
@@ -76,6 +77,11 @@ void CommitGraphItem::setTextColor(const QColor &color) {
   update();
 }
 
+void CommitGraphItem::setConnected(bool connected) {
+  mConnected = connected;
+  update();
+}
+
 void CommitGraphItem::paint(QPainter *painter) {
   painter->setRenderHint(QPainter::Antialiasing);
 
@@ -92,6 +98,29 @@ void CommitGraphItem::paint(QPainter *painter) {
   QPointF node;
   QColor nodeColor;
   bool hasNode = false;
+
+  // Join the references of the commit to its node with a line of a pixel,
+  // under the lanes, like GitKraken. GraphView continues it in the column of
+  // the references, on the same row of pixels.
+  if (mConnected && !mStatus) {
+    for (int i = 0; i < mColumns.size(); ++i) {
+      QVariantList segments = mColumns.at(i).toList();
+      for (int j = 0; j < segments.size(); ++j) {
+        if (segments.at(j).toInt() != Segment::Dot)
+          continue;
+
+        QColor color = mColors.value(i).toList().value(j).value<QColor>();
+        if (!color.isValid() || color == kTaintedColor)
+          continue;
+
+        // Fainter than the lanes, like in GraphView.
+        color.setAlphaF(0.5);
+        qreal y = qFloor(cy) + 0.5;
+        painter->setPen(QPen(color, 1));
+        painter->drawLine(QPointF(0, y), QPointF(i * w + w / 2 - r, y));
+      }
+    }
+  }
 
   for (int i = 0; i < mColumns.size(); ++i) {
     qreal x = i * w;

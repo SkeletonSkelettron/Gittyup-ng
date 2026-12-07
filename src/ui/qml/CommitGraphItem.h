@@ -25,6 +25,8 @@ class CommitGraphItem : public QQuickPaintedItem {
   Q_PROPERTY(bool status READ status WRITE setStatus)
   Q_PROPERTY(QColor statusColor READ statusColor WRITE setStatusColor)
   Q_PROPERTY(QColor textColor READ textColor WRITE setTextColor)
+  // Join the references of the commit to its node, like GitKraken.
+  Q_PROPERTY(bool connected READ connected WRITE setConnected)
 
 public:
   CommitGraphItem(QQuickItem *parent = nullptr);
@@ -37,6 +39,7 @@ public:
   bool status() const { return mStatus; }
   QColor statusColor() const { return mStatusColor; }
   QColor textColor() const { return mTextColor; }
+  bool connected() const { return mConnected; }
 
   void setColumns(const QVariantList &columns);
   void setColors(const QVariantList &colors);
@@ -46,6 +49,7 @@ public:
   void setStatus(bool status);
   void setStatusColor(const QColor &color);
   void setTextColor(const QColor &color);
+  void setConnected(bool connected);
 
   void paint(QPainter *painter) override;
 
@@ -58,6 +62,7 @@ private:
   bool mStatus = false;
   QColor mStatusColor = Qt::gray;
   QColor mTextColor = Qt::white;
+  bool mConnected = false;
 };
 
 #endif
