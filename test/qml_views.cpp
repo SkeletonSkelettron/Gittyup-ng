@@ -753,7 +753,10 @@ void TestQmlViews::merge() {
   merge.load("conflict.txt");
   QCOMPARE(merge.notice(), QString());
   QCOMPARE(merge.conflictCount(), 2);
-  QCOMPARE(merge.oursLabel(), QString("HEAD"));
+  // The current side is named after the branch of HEAD rather than the
+  // HEAD of the markers. No merge is in progress, so the incoming side keeps
+  // the name of the markers.
+  QCOMPARE(merge.oursLabel(), repo.head().name());
   QCOMPARE(merge.theirsLabel(), QString("feature"));
   QCOMPARE(merge.unresolvedCount(), 2);
 
