@@ -2105,6 +2105,10 @@ void CommitList::setLoading(bool loading) {
   emit loadingChanged(loading);
 }
 
+void CommitList::selectAfterReset(const git::Commit &commit) {
+  mNextSelection = commit.id().toString();
+}
+
 void CommitList::storeSelection() {
   // Don't pin the selection to a stale commit id across the reset: leave
   // mSelectedRange empty so restoreSelection() defers to the fallback
@@ -2115,6 +2119,17 @@ void CommitList::storeSelection() {
 }
 
 void CommitList::restoreSelection() {
+  // The new version of a rewritten commit is selected, even after an update
+  // of HEAD, which otherwise selects the default.
+  QString next = mNextSelection;
+  mNextSelection.clear();
+  if (!next.isEmpty() && selectRange(next)) {
+    mSelectedRange = QString();
+    ++mSelectionRevision;
+    emit selectionRevisionChanged();
+    return;
+  }
+
   // Restore selection.
   DebugRefresh(mSelectedRange);
   if (!mRestoreSelection ||

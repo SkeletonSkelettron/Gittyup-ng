@@ -317,6 +317,14 @@ public:
   void amend(const git::Commit &commit, const git::Signature &author,
              const git::Signature &committer, const QString &commitMessage);
 
+  // Whether the message of 'commit' can be changed: it's the tip of the
+  // checked-out branch, or a commit before it without a merge in between.
+  bool canReword(const git::Commit &commit) const;
+  // Replace 'commit' with one that has 'message', and the commits after it
+  // with ones on top of it. The tip is amended without the staged changes.
+  // The new commit is selected.
+  bool reword(const git::Commit &commit, const QString &message);
+
   // reset
   void promptToReset(const git::Commit &commit, git_reset_t type);
   void reset(const git::Commit &commit, git_reset_t type,

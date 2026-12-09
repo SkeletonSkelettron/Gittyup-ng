@@ -19,6 +19,14 @@ Rectangle {
     readonly property int unstagedFiles: 1
     readonly property int stagedFiles: 2
 
+    // The commit whose message is being changed. The editor closes when
+    // another commit is selected.
+    property string rewordId: ""
+    readonly property bool rewording: rewordId !== ""
+                                      && rewordId === detailView.commitId
+                                      && detailView.mode === root.commitMode
+                                      && detailView.canReword
+
     color: Theme.panel
 
     Rectangle {
@@ -63,19 +71,206 @@ Rectangle {
                 width: infoScroll.availableWidth - 28
                 spacing: 10
 
-                TextEdit {
-                    EditMenuHandler {}
+                // The summary, and a button that changes the message.
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: !root.rewording
+                    spacing: 6
+
+                    TextEdit {
+                        EditMenuHandler {}
+
+                        Layout.fillWidth: true
+                        readOnly: true
+                        selectByMouse: true
+                        wrapMode: TextEdit.Wrap
+                        text: detailView.summary
+                        color: Theme.text
+                        selectionColor: Theme.selected
+                        selectedTextColor: Theme.selectedText
+                        font.pixelSize: 15
+                        font.bold: true
+                    }
+
+                    ActionButton {
+                        Layout.alignment: Qt.AlignTop
+                        visible: detailView.mode === root.commitMode && detailView.canReword
+                        compact: true
+                        icon: "pencil"
+                        tip: qsTr("Change the message")
+                        onClicked: reword.start()
+                    }
+                }
+
+                // The new message of the commit. Saving replaces the commit,
+                // and the commits after it.
+                ColumnLayout {
+                    id: reword
+
+                    // The message when the editor opened.
+                    property string original: ""
+                    readonly property bool canSave: rewordSummary.text.trim() !== ""
+                                                    && combined() !== original
+
+                    function combined() {
+                        const summary = rewordSummary.text.trim()
+                        const description = rewordDescription.text.trim()
+                        return description ? summary + "\n\n" + description : summary
+                    }
+
+                    function start() {
+                        const message = detailView.rawMessage()
+                        const index = message.indexOf("\n")
+                        rewordSummary.text = index < 0 ? message : message.substring(0, index)
+                        rewordDescription.text = index < 0 ? ""
+                            : message.substring(index + 1).replace(/^\s*\n/, "").replace(/\s+$/, "")
+                        original = combined()
+                        root.rewordId = detailView.commitId
+                        rewordSummary.forceActiveFocus()
+                        rewordSummary.selectAll()
+                    }
+
+                    function save() {
+                        if (canSave && detailView.reword(combined()))
+                            root.rewordId = ""
+                    }
+
+                    function cancel() {
+                        root.rewordId = ""
+                    }
 
                     Layout.fillWidth: true
-                    readOnly: true
-                    selectByMouse: true
-                    wrapMode: TextEdit.Wrap
-                    text: detailView.summary
-                    color: Theme.text
-                    selectionColor: Theme.selected
-                    selectedTextColor: Theme.selectedText
-                    font.pixelSize: 15
-                    font.bold: true
+                    visible: root.rewording
+                    spacing: 8
+
+                    // Summary.
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 32
+                        radius: 6
+                        color: Theme.field
+                        border.color: rewordSummary.activeFocus ? Theme.accent : Theme.border
+
+                        TextInput {
+                            id: rewordSummary
+
+                            EditMenuHandler {}
+
+                            anchors.left: parent.left
+                            anchors.right: rewordCounter.left
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 6
+                            anchors.verticalCenter: parent.verticalCenter
+                            clip: true
+                            selectByMouse: true
+                            color: Theme.text
+                            selectionColor: Theme.selected
+                            selectedTextColor: Theme.selectedText
+                            font.pixelSize: 12
+                            Keys.onPressed: (event) => {
+                                if (event.key === Qt.Key_Escape) {
+                                    reword.cancel()
+                                    event.accepted = true
+                                } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                                    if (event.modifiers & Qt.ControlModifier)
+                                        reword.save()
+                                    else
+                                        rewordDescription.forceActiveFocus()
+                                    event.accepted = true
+                                }
+                            }
+
+                            Text {
+                                anchors.fill: parent
+                                verticalAlignment: Text.AlignVCenter
+                                visible: !rewordSummary.text && !rewordSummary.preeditText
+                                text: qsTr("Summary")
+                                color: Theme.textMuted
+                                font: rewordSummary.font
+                            }
+                        }
+
+                        // Git recommends summaries of at most 72 characters.
+                        Text {
+                            id: rewordCounter
+
+                            anchors.right: parent.right
+                            anchors.rightMargin: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: 72 - rewordSummary.length
+                            color: rewordSummary.length > 72 ? Theme.deleted : Theme.textMuted
+                            font.pixelSize: 11
+                        }
+                    }
+
+                    // Description.
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 120
+                        radius: 6
+                        color: Theme.field
+                        border.color: rewordDescription.activeFocus ? Theme.accent : Theme.border
+
+                        Controls.ScrollView {
+                            anchors.fill: parent
+                            anchors.margins: 1
+
+                            Controls.TextArea {
+                                id: rewordDescription
+
+                                // EditMenuHandler replaces the menu of the style.
+                                Controls.ContextMenu.menu: null
+
+                                EditMenuHandler {}
+
+                                placeholderText: qsTr("Description")
+                                placeholderTextColor: Theme.textMuted
+                                wrapMode: TextEdit.Wrap
+                                selectByMouse: true
+                                color: Theme.text
+                                selectionColor: Theme.selected
+                                selectedTextColor: Theme.selectedText
+                                font.pixelSize: 11
+                                leftPadding: 10
+                                rightPadding: 10
+                                topPadding: 8
+                                background: null
+
+                                Keys.onPressed: (event) => {
+                                    if (event.key === Qt.Key_Escape) {
+                                        reword.cancel()
+                                        event.accepted = true
+                                    } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                                               && (event.modifiers & Qt.ControlModifier)) {
+                                        reword.save()
+                                        event.accepted = true
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        PushButton {
+                            Layout.fillWidth: true
+                            text: qsTr("Cancel")
+                            tip: qsTr("Keep the message (Escape)")
+                            onClicked: reword.cancel()
+                        }
+
+                        PushButton {
+                            Layout.fillWidth: true
+                            primary: true
+                            text: qsTr("Save")
+                            enabled: reword.canSave
+                            tip: qsTr("Replace the commit, and the commits after it, with ones "
+                                      + "that have this message (Ctrl+Return)")
+                            onClicked: reword.save()
+                        }
+                    }
                 }
 
                 RowLayout {
@@ -322,7 +517,7 @@ Rectangle {
                     EditMenuHandler {}
 
                     Layout.fillWidth: true
-                    visible: text !== ""
+                    visible: text !== "" && !root.rewording
                     readOnly: true
                     selectByMouse: true
                     wrapMode: TextEdit.Wrap

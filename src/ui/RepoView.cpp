@@ -45,6 +45,7 @@
 #include "git/Index.h"
 #include "git/Rebase.h"
 #include "git/RevWalk.h"
+#include "git/Rewrite.h"
 #include "git/Signature.h"
 #include "git/TagRef.h"
 #include "git/Tree.h"
@@ -2664,6 +2665,86 @@ void RepoView::amend(const git::Commit &commit, const git::Signature &author,
     entry->setText(
         tr("%1 to %2", "update ref").arg(head.name(), head.target().link()));
   }
+}
+
+bool RepoView::canReword(const git::Commit &commit) const {
+  git::Branch head = mRepo.head();
+  if (!commit.isValid() || !head.isValid() || !head.isLocalBranch() ||
+      mRepo.state() != GIT_REPOSITORY_STATE_NONE)
+    return false;
+
+  git::Commit tip = head.target();
+  return commit.id() == tip.id() ||
+         !git::Rewrite(mRepo).line(commit, tip).isEmpty();
+}
+
+bool RepoView::reword(const git::Commit &commit, const QString &message) {
+  git::Branch head = mRepo.head();
+  QString branch = head.isValid() ? head.name() : QString();
+  LogEntry *entry = addLogEntry(
+      tr("Changing the message of %1").arg(commit.link()), tr("Reword"));
+  auto fail = [this, entry](const QString &error) {
+    entry->addEntry(LogEntry::Error, error);
+    setLogVisible(true);
+    return false;
+  };
+
+  // End the message with a newline, like git does.
+  QString text = message.trimmed();
+  if (text.isEmpty())
+    return fail(tr("The message is empty."));
+  text += '\n';
+
+  if (mRepo.state() != GIT_REPOSITORY_STATE_NONE)
+    return fail(tr("Finish or abort the current merge or rebase first."));
+
+  if (!head.isValid() || !head.isLocalBranch())
+    return fail(tr("You are not currently on a branch."));
+
+  // The files don't change, so neither do the index and the working
+  // directory when it's undone.
+  mUndo->setMode(UndoHistory::Soft);
+
+  git::Commit tip = head.target();
+  git::Signature committer = mRepo.defaultSignature(
+      nullptr, mDetails->overrideUser(), mDetails->overrideEmail());
+
+  git::Commit reworded;
+  if (commit.id() == tip.id()) {
+    // Keep the author and its date, and the staged changes staged.
+    if (!commit.amend(commit.author(), committer, text, false)) {
+      error(entry, tr("reword"), branch);
+      return false;
+    }
+
+    reworded = mRepo.head().target();
+    tip = reworded;
+  } else {
+    git::Rewrite rewrite(mRepo);
+    int after = rewrite.line(commit, tip).size() - 1;
+    git::Commit result = rewrite.reword(commit, tip, text, committer);
+    if (!result.isValid())
+      return fail(rewrite.error());
+
+    // The files are the same, so the branch moves without a checkout. It
+    // fails when the branch moved since 'tip' was read.
+    QString msg = QString("reword: %1").arg(commit.shortId());
+    if (!head.setTarget(result, msg).isValid()) {
+      error(entry, tr("reword"), branch);
+      return false;
+    }
+
+    // Each commit after it was rewritten once.
+    reworded = result;
+    for (int i = 0; i < after && reworded.isValid(); ++i)
+      reworded = reworded.parents().value(0);
+    tip = result;
+  }
+
+  entry->addEntry(tr("%1 is now at %2").arg(branch, tip.link()));
+  if (reworded.isValid())
+    mCommits->selectAfterReset(reworded);
+  return true;
 }
 
 void RepoView::promptToReset(const git::Commit &commit, git_reset_t type) {

@@ -148,7 +148,10 @@ DetailView::DetailView(const git::Repository &repo, RepoView *view)
   git::RepositoryNotifier *notifier = repo.notifier();
   auto resetRefs = [this] {
     if (mMode == CommitMode || mMode == RangeMode) {
-      setReferences(mView->commits());
+      QList<git::Commit> commits = mView->commits();
+      setReferences(commits);
+      // HEAD may have moved past the commit or onto another branch.
+      updateReword(commits);
       emit commitChanged();
     }
   };
@@ -436,6 +439,7 @@ void DetailView::setCommits(const QList<git::Commit> &commits) {
   mSignature.clear();
 
   setReferences(commits);
+  updateReword(commits);
 
   if (commits.size() > 1) {
     // Show range details.
@@ -500,6 +504,10 @@ void DetailView::setCommits(const QList<git::Commit> &commits) {
   }
 
   emit commitChanged();
+}
+
+void DetailView::updateReword(const QList<git::Commit> &commits) {
+  mCanReword = commits.size() == 1 && mView->canReword(commits.first());
 }
 
 void DetailView::setReferences(const QList<git::Commit> &commits) {
@@ -917,3 +925,13 @@ void DetailView::abortMerge() {
 void DetailView::abortRebase() { mView->abortRebase(); }
 
 void DetailView::continueRebase() { mView->continueRebase(); }
+
+QString DetailView::rawMessage() const {
+  QList<git::Commit> commits = mView->commits();
+  return commits.size() == 1 ? commits.first().message() : QString();
+}
+
+bool DetailView::reword(const QString &message) {
+  QList<git::Commit> commits = mView->commits();
+  return commits.size() == 1 && mView->reword(commits.first(), message);
+}

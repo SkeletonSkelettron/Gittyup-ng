@@ -44,6 +44,18 @@ public:
   Commit apply(const Commit &onto, const QList<Step> &steps,
                const Signature &committer);
 
+  // The commits from 'commit' to 'tip', the oldest first, when each of them
+  // has one parent. Rewording 'commit' rewrites them. Otherwise an empty
+  // list: 'tip' doesn't have 'commit', or a merge or the initial commit is
+  // among them, which a cherry-pick can't rewrite.
+  QList<Commit> line(const Commit &commit, const Commit &tip) const;
+
+  // Change the message of 'commit', and pick the commits after it up to
+  // 'tip' onto the new one. Their files stay the same. Returns the new tip,
+  // or an invalid commit when 'line' is empty or a step fails.
+  Commit reword(const Commit &commit, const Commit &tip, const QString &message,
+                const Signature &committer);
+
   QString error() const { return mError; }
   // The commit that couldn't be applied, and the files that conflicted.
   Commit failed() const { return mFailed; }

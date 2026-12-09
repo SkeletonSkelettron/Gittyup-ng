@@ -73,8 +73,12 @@ public:
   // empty string when it isn't signed. The signature isn't verified.
   QString signatureKind() const;
 
+  // Replace this commit, the tip of HEAD, with one that has the message, and
+  // the author and the committer when they're valid. With 'staged' the staged
+  // changes go into it too, like 'git commit --amend'. Without them it keeps
+  // the files of this commit, like 'git commit --amend --only'.
   bool amend(const Signature &author, const Signature &committer,
-             const QString &commitMessage) const;
+             const QString &commitMessage, bool staged = true) const;
 
   // Reset HEAD to this commit. The caller reads the index again on the main
   // thread: libgit2 can't read it while another thread uses it.

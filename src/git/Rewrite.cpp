@@ -165,6 +165,49 @@ Commit Rewrite::apply(const Commit &onto, const QList<Step> &steps,
   return current;
 }
 
+QList<Commit> Rewrite::line(const Commit &commit, const Commit &tip) const {
+  // The merge base is quick for commits of other branches, which the walk
+  // below would follow down to the initial commit.
+  if (!commit.isValid() || !tip.isValid() ||
+      mRepo.mergeBase(commit, tip).id() != commit.id())
+    return {};
+
+  QList<Commit> result;
+  Commit current = tip;
+  while (true) {
+    QList<Commit> parents = current.parents();
+    if (parents.size() != 1)
+      return {};
+
+    result.prepend(current);
+    if (current.id() == commit.id())
+      return result;
+
+    current = parents.first();
+  }
+}
+
+Commit Rewrite::reword(const Commit &commit, const Commit &tip,
+                       const QString &message, const Signature &committer) {
+  QList<Commit> commits = line(commit, tip);
+  if (commits.isEmpty())
+    return fail(tr("%1 can't be reworded: a merge comes after it, or %2 "
+                   "doesn't have it.")
+                    .arg(commit.shortId(), tip.shortId()),
+                commit);
+
+  QList<Step> steps;
+  for (const Commit &step : commits) {
+    if (step.id() == commit.id()) {
+      steps.append({step, Reword, message});
+    } else {
+      steps.append({step, Pick, QString()});
+    }
+  }
+
+  return apply(commits.first().parents().first(), steps, committer);
+}
+
 Commit Rewrite::fail(const QString &error, const Commit &commit) {
   mError = error;
   mFailed = commit;

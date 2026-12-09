@@ -311,7 +311,7 @@ QString Commit::signatureKind() const {
 }
 
 bool Commit::amend(const Signature &author, const Signature &committer,
-                   const QString &commitMessage) const {
+                   const QString &commitMessage, bool staged) const {
   Repository repo = this->repo();
 
   // HEAD may have moved on since the amend started, like while the dialog of
@@ -324,6 +324,11 @@ bool Commit::amend(const Signature &author, const Signature &committer,
 
   QStringList args = {"commit", "--amend", "--allow-empty",
                       "--cleanup=verbatim", "--no-verify"};
+
+  // --only without paths leaves the index out, and the staged changes stay
+  // staged.
+  if (!staged)
+    args << "--only";
 
   // Keep what isn't given. git keeps the author, but not the committer.
   if (author.isValid())

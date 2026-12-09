@@ -124,6 +124,10 @@ public:
   void selectRow(int row);
   bool selectRange(const QString &range, const QString &file = QString(),
                    bool spontaneous = false);
+  // Select 'commit' when the rows are reset next, instead of the selected
+  // commit or the default one, like the new version of a rewritten commit
+  // that isn't loaded yet.
+  void selectAfterReset(const git::Commit &commit);
   void suppressResetWalker(bool suppress);
   bool isResetWalkerSuppressed();
 
@@ -246,6 +250,8 @@ private:
   bool mRestoreSelection{true};
 
   QString mSelectedRange;
+  // The commit to select after the next reset, or an empty string.
+  QString mNextSelection;
 
   // Whether the current selection is just the automatic fallback rather
   // than a deliberate user pick

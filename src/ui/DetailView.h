@@ -57,6 +57,11 @@ class DetailView : public QObject {
   // How the commit is signed, like "GPG" or "SSH", or an empty string.
   Q_PROPERTY(QString signature READ signature NOTIFY commitChanged)
   Q_PROPERTY(QVariantList refs READ refs NOTIFY commitChanged)
+  // The full id of the selected commit, or of a range like "a..b".
+  Q_PROPERTY(QString commitId READ commitId NOTIFY commitChanged)
+  // Whether the message of the selected commit can be changed. See
+  // RepoView::canReword().
+  Q_PROPERTY(bool canReword READ canReword NOTIFY commitChanged)
 
   // files
   Q_PROPERTY(QAbstractItemModel *files READ files CONSTANT)
@@ -157,6 +162,8 @@ public:
   QVariantList parents() const { return mParents; }
   QString signature() const { return mSignature; }
   QVariantList refs() const { return mRefs; }
+  QString commitId() const { return mId; }
+  bool canReword() const { return mCanReword; }
 
   QAbstractItemModel *files() const;
   QAbstractItemModel *stagedFiles() const;
@@ -200,6 +207,11 @@ public:
   Q_INVOKABLE void abortMerge();
   Q_INVOKABLE void abortRebase();
   Q_INVOKABLE void continueRebase();
+  // The message of the selected commit as it's stored, without the emoji
+  // and the reflow of 'summary' and 'body', to edit it.
+  Q_INVOKABLE QString rawMessage() const;
+  // Change the message of the selected commit. See RepoView::reword().
+  Q_INVOKABLE bool reword(const QString &message);
 
 signals:
   void viewModeChanged(RepoView::ViewMode mode, bool spontaneous = false);
@@ -225,6 +237,7 @@ private:
   void setMode(Mode mode);
   void setCommits(const QList<git::Commit> &commits);
   void setReferences(const QList<git::Commit> &commits);
+  void updateReword(const QList<git::Commit> &commits);
   void updateButtons(bool yieldFocus = true);
   void updateFiles();
   void populateMessage(const QStringList &files);
@@ -265,6 +278,7 @@ private:
   QVariantList mParents;
   QString mSignature;
   QVariantList mRefs;
+  bool mCanReword = false;
   QFutureWatcher<QString> mDescription;
 
   QString mMessage;
