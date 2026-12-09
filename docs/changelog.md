@@ -1,3 +1,31 @@
+### v0.1.5 - 2026-12-09
+
+#### Added
+
+* A pencil next to the summary of a commit of the checked-out branch changes its message in the details panel. Saving replaces the commit, and the commits after it, since the id of a commit covers its message. The files, the author and its date stay, and the staged changes stay staged. Commits before a merge can't be changed this way
+* A click on the badge of a branch or a tag in the graph fades out the commits that it doesn't have, and a click on it again shows them
+* A faint line joins the badges of a branch or a tag to their commit in the graph
+* Reverting a commit of another branch asks first, and names the current branch and the branch of the commit
+
+#### Changed
+
+* The sides of a conflict are named after their branches. The menu of a conflicted file says Take current and Take incoming with the names of the branches, and the merge panel shows the same names instead of HEAD and the hash of a commit
+* A revert has the user as its author instead of the author of the reverted commit, like with git
+* The close button of the header of a file is at the right
+* The remotes, tags, stashes and submodules stay at the bottom of the references panel when all its rows fit
+* The names in the references panel and in the lists and the tree of the files are a pixel larger
+* The checked-out branch is white on the dark themes
+* The small letters of the Inter font aren't stretched at small sizes anymore
+
+#### Fixed
+
+* Reverting a commit whose changes the branch doesn't have made an empty commit. It fails with the reason now
+* A reset and other changes of the references in a terminal show without the refresh button
+* Soloing, hiding branches and the graph options froze the window for a long time on machines where starting a program is slow
+* A commit right after git changed the index could leave out the staged changes
+
+----
+
 ### v0.1.4 - 2026-11-25
 
 #### Added
