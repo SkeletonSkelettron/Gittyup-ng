@@ -1,4 +1,4 @@
-<svg class="octicon octicon-star mr-1" aria-hidden="true" data-view-component="true" version="1.1" viewBox="0 0 1000 1000" xmlns="http://www.w3.org/2000/svg">
+<svg version="1.1" viewBox="0 0 1000 1000" xmlns="http://www.w3.org/2000/svg">
  <g transform="translate(-1310.3)">
   <g transform="matrix(1.1479 0 0 1.1479 1236.3 -73.951)">
    <circle cx="500" cy="500" r="389.58" fill="#22557b" stroke="#193549" stroke-linecap="round" stroke-linejoin="round" stroke-width="39.202" style="paint-order:normal"/>
@@ -15,7 +15,6 @@
      <ellipse cx="-1129.8" cy="911.99" rx="52.556" ry="52.473" style="paint-order:stroke markers fill"/>
      <ellipse cx="-831.32" cy="1030.3" rx="52.556" ry="52.473" style="paint-order:stroke markers fill"/>
     </g>
-    <path transform="matrix(1.0482 .6571 -.65751 1.0481 405.74 -155.09)" d="m294.9 753.23-30.561 52.668-23.215-56.294-59.534-12.79 46.365-39.475-6.2334-60.573 51.87 31.897 55.682-24.646-14.307 59.188 40.647 45.341z" stroke="#193549" stroke-linecap="round" stroke-linejoin="round" stroke-width="25.865" style="paint-order:stroke markers fill"/>
    </g>
    <g fill="#f2970a">
     <g stroke="#f3970a" stroke-linecap="round" stroke-linejoin="round" stroke-width="60">
@@ -29,7 +28,11 @@
     <ellipse cx="297.94" cy="475.11" rx="52.556" ry="52.473" style="paint-order:stroke markers fill"/>
     <ellipse cx="596.39" cy="593.46" rx="52.556" ry="52.473" style="paint-order:stroke markers fill"/>
    </g>
-   <path transform="matrix(1.0482 .6571 -.65751 1.0481 405.74 -155.09)" d="m294.9 753.23-30.561 52.668-23.215-56.294-59.534-12.79 46.365-39.475-6.2334-60.573 51.87 31.897 55.682-24.646-14.307 59.188 40.647 45.341z" fill="#fbc300" stroke="#fbc300" stroke-linecap="round" stroke-linejoin="round" stroke-width="25.865" style="paint-order:stroke markers fill"/>
   </g>
+ </g>
+ <g id="ng">
+  <rect x="59.0" y="750.0" width="400" height="230" rx="115.0" fill="#193549" stroke="#193549" stroke-width="26"/>
+  <rect x="55.0" y="720.0" width="400" height="230" rx="115.0" fill="#fbc300"/>
+  <path d="M136.54 894.8V775.2H170.57L199.71 822.16Q201.8 825.53 205.17 831.63Q208.54 837.73 212.07 844.15Q211.83 836.93 211.75 830.1Q211.67 823.28 211.67 819.03V775.2H245.06V894.8H211.03L183.82 851.13Q181.25 847.04 177.52 840.5Q173.78 833.96 169.53 826.17Q169.85 834.28 169.89 840.9Q169.93 847.52 169.93 851.13V894.8ZM318.24 896.73Q300.42 896.73 287.21 889.18Q274.01 881.64 266.74 867.79Q259.48 853.94 259.48 835.08Q259.48 815.09 267.18 801.29Q274.89 787.48 288.09 780.38Q301.3 773.27 317.59 773.27Q332.2 773.27 344.28 778.65Q356.36 784.03 363.95 793.74Q371.53 803.45 372.58 816.46H338.54Q337.26 809.8 332.4 805.98Q327.55 802.17 318.96 802.17Q306.28 802.17 299.73 810.64Q293.19 819.11 293.19 835.08Q293.19 851.05 299.85 859.44Q306.52 867.83 319.44 867.83Q329.63 867.83 335.13 863.46Q340.63 859.08 340.87 851.86H319.2V828.02H373.46V845.27Q373.46 860.85 366.56 872.41Q359.65 883.96 347.25 890.35Q334.85 896.73 318.24 896.73Z" fill="#193549"/>
  </g>
 </svg>
