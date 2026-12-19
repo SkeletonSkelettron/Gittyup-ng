@@ -412,7 +412,7 @@ void CommandPalette::filter() {
     // Without a query, suggest the commands and branches.
     if (query.isEmpty()) {
       if (item.kind == Command || item.kind == Branch)
-        matches.append({i, 0, {}});
+        matches.append(Match{i, 0, {}});
       continue;
     }
 
