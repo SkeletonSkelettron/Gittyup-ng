@@ -186,7 +186,7 @@ void TestSigning::rebase() {
   QVERIFY(commit("e.txt").isValid());
 
   // Rebasing it onto HEAD signs the new commit.
-  mRepo->rebase(main.annotatedCommit(), QString(), QString());
+  mRepo->rebase(main.annotatedCommit());
   git::Commit rebased = mRepo->head().target();
   QCOMPARE(mRepo->head().name(), QString("topic"));
   QCOMPARE(rebased.summary(), QString("Add e.txt"));

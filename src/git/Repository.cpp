@@ -61,11 +61,6 @@
 #include <QVector>
 #include <algorithm>
 
-#ifdef Q_OS_UNIX
-#include <pwd.h>
-#include <unistd.h>
-#endif
-
 namespace git {
 
 namespace {
@@ -443,66 +438,12 @@ Signature Repository::signature(const QString &name, const QString &email,
   return Signature(name, email, date);
 }
 
-Signature Repository::defaultSignature(bool *fake, const QString &overrideUser,
-                                       const QString &overrideEmail) const {
-  QString name, email;
-
-  if (fake)
-    *fake = false;
-
+Signature Repository::defaultSignature() const {
   git_signature *signature = nullptr;
-  if (!git_signature_default(&signature, d->repo)) {
-    Signature res(signature, true);
+  if (git_signature_default(&signature, d->repo))
+    return Signature();
 
-    if (res.isValid() &&
-        (!overrideUser.isEmpty() || !overrideEmail.isEmpty())) {
-      if (overrideUser.isEmpty())
-        name = res.name();
-      else
-        name = overrideUser;
-
-      if (overrideEmail.isEmpty())
-        email = res.email();
-      else
-        email = overrideEmail;
-
-      git_signature_new(&signature, name.toUtf8(), email.toUtf8(),
-                        res.gitDate().time, res.gitDate().offset);
-
-      res = Signature(signature, true);
-    }
-
-    return res;
-  }
-
-#ifdef Q_OS_UNIX
-  // Get user name.
-  passwd *pw = getpwuid(getuid());
-  name = pw->pw_gecos;
-
-  // Create fake email address.
-  char hostname[256];
-  gethostname(hostname, sizeof(hostname));
-  email = QString("%1@%2").arg(pw->pw_name, hostname);
-#else
-  name = getenv("USERNAME");
-  QString hostname = getenv("COMPUTERNAME");
-  email = QString("%1@%2.local").arg(name, hostname);
-#endif
-
-  if (!overrideUser.isEmpty())
-    name = overrideUser;
-  if (!overrideEmail.isEmpty())
-    email = overrideEmail;
-
-  if (!git_signature_now(&signature, name.toUtf8(), email.toUtf8())) {
-    if (fake)
-      *fake = true;
-
-    return Signature(signature, true);
-  }
-
-  return Signature();
+  return Signature(signature, true);
 }
 
 bool Repository::isIgnored(const QString &path) const {
@@ -832,9 +773,7 @@ QStringList Repository::existingTags() const {
 }
 
 TagRef Repository::createTag(const Commit &target, const QString &name,
-                             const QString &message, bool force,
-                             const QString &overrideUser,
-                             const QString &overrideEmail) {
+                             const QString &message, bool force) {
   emit d->notifier->referenceAboutToBeAdded(name);
 
   QStringList args = {"tag"};
@@ -852,16 +791,8 @@ TagRef Repository::createTag(const Commit &target, const QString &name,
   if (force)
     args.append("-f");
 
-  QMap<QString, QString> envs;
-
-  // Tag as the author chosen in the commit panel.
-  if (!overrideUser.isEmpty())
-    envs.insert("GIT_COMMITTER_NAME", overrideUser);
-  if (!overrideEmail.isEmpty())
-    envs.insert("GIT_COMMITTER_EMAIL", overrideEmail);
-
   git::Cli cli(workdir().path());
-  RunResult result = cli.run(args, {}, envs);
+  RunResult result = cli.run(args);
 
   if (result.exitCode != 0) {
     emit notifier()->gitCommandFailed(tr("create tag"),
@@ -917,13 +848,8 @@ bool Repository::amend(const git::Commit &commitToAmend,
 }
 
 Commit Repository::commit(const QString &message,
-                          const AnnotatedCommit &mergeHead, bool *fakeSignature,
-                          const QString &overrideUser,
-                          const QString &overrideEmail) {
-  // Get the default signature for the repo.
-  Signature signature =
-      defaultSignature(fakeSignature, overrideUser, overrideEmail);
-
+                          const AnnotatedCommit &mergeHead) {
+  Signature signature = defaultSignature();
   return commit(signature, signature, message, mergeHead);
 }
 
@@ -1333,8 +1259,7 @@ bool Repository::merge(const AnnotatedCommit &mergeHead) {
  * If no current rebase is ongoing an invalid Rebase object is returned
  * \return
  */
-Rebase Repository::rebaseOpen(const QString &overrideUser,
-                              const QString &overrideEmail) {
+Rebase Repository::rebaseOpen() {
   git_rebase *rebase = nullptr;
   git_rebase_options opts = GIT_REBASE_OPTIONS_INIT; // TODO: check quite option
   // Sign the commits when the configuration asks for it.
@@ -1344,7 +1269,7 @@ Rebase Repository::rebaseOpen(const QString &overrideUser,
     opts.checkout_options.checkout_strategy |=
         GIT_CHECKOUT_CONFLICT_STYLE_DIFF3;
   git_rebase_open(&rebase, d->repo, &opts);
-  return Rebase(d->repo, rebase, overrideUser, overrideEmail);
+  return Rebase(d->repo, rebase);
 }
 
 void Repository::rebaseAbort() {
@@ -1356,9 +1281,7 @@ void Repository::rebaseAbort() {
 
 // TODO: check that all arguments passed to the signals are valid when the
 // RepoView gets the notification! (Using sharedpointer?)
-void Repository::rebase(const AnnotatedCommit &mergeHead,
-                        const QString &overrideUser,
-                        const QString &overrideEmail) {
+void Repository::rebase(const AnnotatedCommit &mergeHead) {
   git_rebase *r = nullptr;
   git_rebase_options opts = GIT_REBASE_OPTIONS_INIT;
   opts.commit_create_cb = Signing::createRebaseCommit;
@@ -1367,7 +1290,7 @@ void Repository::rebase(const AnnotatedCommit &mergeHead,
     opts.checkout_options.checkout_strategy |=
         GIT_CHECKOUT_CONFLICT_STYLE_DIFF3;
   git_rebase_init(&r, d->repo, nullptr, mergeHead, nullptr, &opts);
-  auto rebase = git::Rebase(d->repo, r, overrideUser, overrideEmail);
+  auto rebase = git::Rebase(d->repo, r);
 
   if (!rebase.isValid()) {
     emit d->notifier->rebaseInitError();
@@ -1375,14 +1298,12 @@ void Repository::rebase(const AnnotatedCommit &mergeHead,
   }
 
   // start rebasing
-  rebaseContinue(QStringLiteral(""), overrideUser, overrideEmail);
+  rebaseContinue(QStringLiteral(""));
 }
 
-void Repository::rebaseContinue(const QString &commitMessage,
-                                const QString &overrideUser,
-                                const QString &overrideEmail) {
+void Repository::rebaseContinue(const QString &commitMessage) {
 
-  Rebase r = rebaseOpen(overrideUser, overrideEmail);
+  Rebase r = rebaseOpen();
   if (!r.isValid()) {
     // rebase anymore available. maybe rebased externally
     return;

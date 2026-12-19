@@ -6,7 +6,6 @@
 //
 
 #include "InteractiveRebase.h"
-#include "DetailView.h"
 #include "RepoView.h"
 #include "git/Reference.h"
 #include "git/Signature.h"
@@ -170,9 +169,10 @@ bool InteractiveRebase::start() {
                   item.message});
   }
 
-  DetailView *details = mView->detailView();
-  git::Signature committer = repo.defaultSignature(
-      nullptr, details->overrideUser(), details->overrideEmail());
+  if (!mView->checkIdentity(entry))
+    return false;
+
+  git::Signature committer = repo.defaultSignature();
   git::Rewrite rewrite(repo);
   git::Commit tip = rewrite.apply(mOnto, steps, committer);
   if (!tip.isValid()) {

@@ -335,6 +335,8 @@ void DetailView::setDiff(const git::Diff &diff, const QString &file,
   updateButtons(false);
 
   if (mode == WipMode) {
+    // The user name and email may have been set since.
+    emit authorChanged();
 
     // Pre-populate the commit message with the merge message.
     QString msg = mRepo.message();
@@ -723,18 +725,11 @@ void DetailView::updateButtons(bool yieldFocus) {
 }
 
 QString DetailView::authorText() const {
-  git::Config config = mRepo.gitConfig();
-  QString name = mOverrideUser.isEmpty()
-                     ? config.value<QString>("user.name")
-                     : mOverrideUser;
-  QString email = mOverrideEmail.isEmpty()
-                      ? config.value<QString>("user.email")
-                      : mOverrideEmail;
-  return QString("%1 <%2>").arg(name, email);
-}
+  git::Signature signature = mRepo.defaultSignature();
+  if (!signature.isValid())
+    return tr("not set");
 
-bool DetailView::isAuthorOverridden() const {
-  return !mOverrideUser.isEmpty() || !mOverrideEmail.isEmpty();
+  return QString("%1 <%2>").arg(signature.name(), signature.email());
 }
 
 void DetailView::selectFile(int list, int row) {
@@ -888,34 +883,6 @@ void DetailView::selectParent(const QString &id) {
 }
 
 void DetailView::copyId() { QApplication::clipboard()->setText(mId); }
-
-void DetailView::changeAuthor() {
-  // Empty fields keep the author from the configuration.
-  git::Config config = mRepo.gitConfig();
-  InputDialog *dialog = new InputDialog(
-      tr("Change Author"),
-      tr("Set the author of the next commits. The change isn't saved "
-         "permanently."),
-      {{tr("Name"), mOverrideUser, false, false,
-        config.value<QString>("user.name")},
-       {tr("Email"), mOverrideEmail, false, false,
-        config.value<QString>("user.email")}},
-      mView, tr("Change Author"));
-  dialog->setAttribute(Qt::WA_DeleteOnClose);
-  connect(dialog, &QDialog::accepted, this, [this, dialog] {
-    mOverrideUser = dialog->value(0);
-    mOverrideEmail = dialog->value(1);
-    emit authorChanged();
-  });
-
-  dialog->open();
-}
-
-void DetailView::resetAuthor() {
-  mOverrideUser.clear();
-  mOverrideEmail.clear();
-  emit authorChanged();
-}
 
 void DetailView::abortMerge() {
   // It spins an event loop while git resets the files.

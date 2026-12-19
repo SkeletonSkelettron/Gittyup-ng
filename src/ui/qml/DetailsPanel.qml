@@ -752,38 +752,13 @@ Rectangle {
                 Layout.fillWidth: true
                 spacing: 6
 
+                // The user name and email from the configuration.
                 Text {
                     Layout.fillWidth: true
                     text: qsTr("Author: %1").arg(detailView.authorText)
                     elide: Text.ElideRight
-                    color: authorMouse.containsMouse ? Theme.accent : Theme.textMuted
+                    color: Theme.textMuted
                     font.pixelSize: 11
-
-                    MouseArea {
-                        id: authorMouse
-
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: detailView.changeAuthor()
-                    }
-                }
-
-                Text {
-                    visible: detailView.authorOverridden
-                    text: qsTr("reset")
-                    color: resetMouse.containsMouse ? Theme.accent : Theme.textMuted
-                    font.pixelSize: 11
-                    font.underline: true
-
-                    MouseArea {
-                        id: resetMouse
-
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: detailView.resetAuthor()
-                    }
                 }
 
                 ActionButton {

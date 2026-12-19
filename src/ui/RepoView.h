@@ -276,8 +276,10 @@ public:
   bool commit(const git::Signature &author, const git::Signature &commiter,
               const QString &message,
               const git::AnnotatedCommit &upstream = git::AnnotatedCommit(),
-              LogEntry *parent = nullptr, bool force = false,
-              bool fakeSignature = false);
+              LogEntry *parent = nullptr, bool force = false);
+  // Whether user.name and user.email are set, which commits record. When
+  // they aren't, 'entry' gets an error that says where to set them.
+  bool checkIdentity(LogEntry *entry);
   bool commit(const QString &message,
               const git::AnnotatedCommit &upstream = git::AnnotatedCommit(),
               LogEntry *parent = nullptr, bool force = false);

@@ -20,10 +20,8 @@ namespace git {
 
 Rebase::Rebase() : d(nullptr) {}
 
-Rebase::Rebase(git_repository *repo, git_rebase *rebase,
-               const QString &overrideUser, const QString &overrideEmail)
-    : mRepo(repo), d(rebase, git_rebase_free), mOverrideUser(overrideUser),
-      mOverrideEmail(overrideEmail) {}
+Rebase::Rebase(git_repository *repo, git_rebase *rebase)
+    : mRepo(repo), d(rebase, git_rebase_free) {}
 
 size_t Rebase::count() const {
   return git_rebase_operation_entrycount(d.data());
@@ -73,8 +71,10 @@ Commit Rebase::commit(const QString &message) {
   git_oid id;
   git_rebase *ptr = d.data();
 
-  Signature sig = Repository(mRepo).defaultSignature(nullptr, mOverrideUser,
-                                                     mOverrideEmail);
+  // libgit2 needs the committer.
+  Signature sig = Repository(mRepo).defaultSignature();
+  if (!sig.isValid())
+    return Commit();
 
   if (int err = git_rebase_commit(&id, ptr, nullptr, sig, nullptr,
                                   message.toUtf8())) {
@@ -106,8 +106,8 @@ void Rebase::abort() {
 bool Rebase::finish() {
   Repository repo(mRepo);
 
-  int error = git_rebase_finish(
-      d.data(), repo.defaultSignature(nullptr, mOverrideUser, mOverrideEmail));
+  // The signature is optional: it's only for the reflog.
+  int error = git_rebase_finish(d.data(), repo.defaultSignature());
 
   emit repo.notifier()->referenceUpdated(repo.head());
   return !error;

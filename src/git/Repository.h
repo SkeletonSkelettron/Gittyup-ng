@@ -104,9 +104,9 @@ public:
   bool isBare() const;
 
   // signature
-  Signature defaultSignature(bool *fake = nullptr,
-                             const QString &overrideUser = QString(),
-                             const QString &overrideEmail = QString()) const;
+  // The name and email of user.name and user.email, or an invalid signature
+  // when they aren't set.
+  Signature defaultSignature() const;
 
   Signature signature(const QString &name, const QString &email);
   Signature signature(const QString &name, const QString &email,
@@ -152,9 +152,7 @@ public:
   QList<TagRef> tags() const;
   TagRef lookupTag(const QString &name) const;
   TagRef createTag(const Commit &target, const QString &name,
-                   const QString &message = QString(), bool force = false,
-                   const QString &overrideUser = QString(),
-                   const QString &overrideEmail = QString());
+                   const QString &message = QString(), bool force = false);
   QStringList existingTags() const;
 
   // blob
@@ -164,11 +162,9 @@ public:
   RevWalk walker(int sort = GIT_SORT_NONE) const;
   Commit lookupCommit(const QString &prefix) const;
   Commit lookupCommit(const Id &id) const;
+  // Commit as the user of defaultSignature().
   Commit commit(const QString &message,
-                const AnnotatedCommit &mergeHead = AnnotatedCommit(),
-                bool *fakeSignature = nullptr,
-                const QString &overrideUser = QString(),
-                const QString &overrideEmail = QString());
+                const AnnotatedCommit &mergeHead = AnnotatedCommit());
   Commit commit(const Signature &author, const Signature &commiter,
                 const QString &message,
                 const AnnotatedCommit &mergeHead = AnnotatedCommit());
@@ -229,17 +225,10 @@ public:
     FinishedSuccessfully // successfully finished
   };
 
-  // The commits of a rebase are committed by the override user and email
-  // when they are given, also when it continues.
-  void rebase(const AnnotatedCommit &mergeHead,
-              const QString &overrideUser = QString(),
-              const QString &overrideEmail = QString());
-  Rebase rebaseOpen(const QString &overrideUser = QString(),
-                    const QString &overrideEmail = QString());
+  void rebase(const AnnotatedCommit &mergeHead);
+  Rebase rebaseOpen();
   void rebaseAbort();
-  void rebaseContinue(const QString &commitMessage,
-                      const QString &overrideUser = QString(),
-                      const QString &overrideEmail = QString());
+  void rebaseContinue(const QString &commitMessage);
   bool rebaseOngoing();
 
   // cherry-pick

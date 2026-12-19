@@ -1673,8 +1673,10 @@ void RepoView::continueRebase() {
     // create a log entry
     mRebase = addLogEntry(tr(""), tr("Continue ongoing rebase"));
   }
-  mRepo.rebaseContinue(mDetails->commitMessage(), mDetails->overrideUser(),
-                       mDetails->overrideEmail());
+  if (!checkIdentity(mRebase))
+    return;
+
+  mRepo.rebaseContinue(mDetails->commitMessage());
 }
 
 void RepoView::rebase(const git::AnnotatedCommit &upstream, LogEntry *parent) {
@@ -1685,8 +1687,10 @@ void RepoView::rebase(const git::AnnotatedCommit &upstream, LogEntry *parent) {
   }
 
   mRebase = parent;
+  if (!checkIdentity(parent))
+    return;
 
-  mRepo.rebase(upstream, mDetails->overrideUser(), mDetails->overrideEmail());
+  mRepo.rebase(upstream);
 }
 
 void RepoView::rebaseInitError() {
@@ -1853,6 +1857,8 @@ void RepoView::revert(const git::Commit &commit) {
 void RepoView::revertOnHead(const git::Commit &commit) {
   QString link = commit.link();
   LogEntry *parent = addLogEntry(link, tr("Revert"));
+  if (!checkIdentity(parent))
+    return;
 
   // FIXME: Report which files conflicted?
   bool reverted = false;
@@ -1865,8 +1871,7 @@ void RepoView::revertOnHead(const git::Commit &commit) {
 
   // The revert is a change of the user, like git makes it: they are its
   // author too, now.
-  git::Signature committer = mRepo.defaultSignature(
-      nullptr, mDetails->overrideUser(), mDetails->overrideEmail());
+  git::Signature committer = mRepo.defaultSignature();
 
   QString id = commit.id().toString();
   QString summary = commit.summary();
@@ -1903,6 +1908,8 @@ void RepoView::cherryPick(const git::Commit &commit) {
   QString name = head.isValid() ? head.name() : tr("<i>detached HEAD</i>");
   QString text = tr("%1 on %2").arg(link, name);
   LogEntry *parent = addLogEntry(text, tr("Cherry-pick"));
+  if (!checkIdentity(parent))
+    return;
 
   // FIXME: Report which files conflicted?
   if (!mRepo.cherryPick(commit)) {
@@ -1914,8 +1921,7 @@ void RepoView::cherryPick(const git::Commit &commit) {
   if (checkForConflicts(parent, tr("cherry-pick")))
     return;
 
-  git::Signature committer = mRepo.defaultSignature(
-      nullptr, mDetails->overrideUser(), mDetails->overrideEmail());
+  git::Signature committer = mRepo.defaultSignature();
 
   QString msg = commit.message();
   if (Settings::instance()->prompt(Prompt::Kind::CherryPick)) {
@@ -2165,18 +2171,14 @@ void RepoView::push(const git::Remote &rmt, const git::Reference &src,
 bool RepoView::commit(const QString &message,
                       const git::AnnotatedCommit &upstream, LogEntry *parent,
                       bool force) {
-
-  bool fakeSignature = false;
-  git::Signature signature = mRepo.defaultSignature(
-      &fakeSignature, mDetails->overrideUser(), mDetails->overrideEmail());
-  return commit(signature, signature, message, upstream, parent, force,
-                fakeSignature);
+  git::Signature signature = mRepo.defaultSignature();
+  return commit(signature, signature, message, upstream, parent, force);
 }
 
 bool RepoView::commit(const git::Signature &author,
                       const git::Signature &commiter, const QString &message,
                       const git::AnnotatedCommit &upstream, LogEntry *parent,
-                      bool force, bool fakeSignature) {
+                      bool force) {
   // Check for detached head.
   git::Reference head = mRepo.head();
   if (!force && head.isValid() && !head.isLocalBranch()) {
@@ -2214,6 +2216,11 @@ bool RepoView::commit(const git::Signature &author,
     }
   }
 
+  if (!author.isValid() || !commiter.isValid()) {
+    checkIdentity(entry);
+    return false;
+  }
+
   // Undoing a commit keeps its changes in the index.
   if (!parent && !upstream.isValid() &&
       mRepo.state() == GIT_REPOSITORY_STATE_NONE)
@@ -2228,23 +2235,6 @@ bool RepoView::commit(const git::Signature &author,
 
   // Log commit message.
   entry->setText(msg(commit));
-  if (fakeSignature) {
-    QString text =
-        tr("This commit was signed with a generated user name and email.");
-    QString hint1 =
-        tr("Consider setting the user name and email in "
-           "<a href='action:config?global=true'>global settings</a>.");
-    QString hint2 = tr(
-        "If you want to limit the name and email settings to this repository, "
-        "<a href='action:config'>edit repository settings</a> instead.");
-    QString hint3 =
-        tr("After settings have been updated, <a href='action:amend'> amend "
-           "this commit</a> to record the new user name and email.");
-    LogEntry *error = entry->addEntry(LogEntry::Error, text);
-    error->addEntry(LogEntry::Hint, hint1);
-    error->addEntry(LogEntry::Hint, hint2);
-    error->addEntry(LogEntry::Hint, hint3);
-  }
 
   // Automatically push if enabled.
   bool enable =
@@ -2253,6 +2243,28 @@ bool RepoView::commit(const git::Signature &author,
     push(); // FIXME: Check for upstream before pushing?
 
   return true;
+}
+
+bool RepoView::checkIdentity(LogEntry *entry) {
+  if (mRepo.defaultSignature().isValid())
+    return true;
+
+  if (!entry)
+    entry = addLogEntry(tr("<i>no commit</i>"), tr("Commit"));
+
+  LogEntry *error = entry->addEntry(
+      LogEntry::Error, tr("The user name and email aren't set. A commit "
+                          "records them, so it can't be made without them."));
+  error->addEntry(
+      LogEntry::Hint,
+      tr("Consider setting the user name and email in "
+         "<a href='action:config?global=true'>global settings</a>."));
+  error->addEntry(
+      LogEntry::Hint,
+      tr("If you want to limit the name and email settings to this repository, "
+         "<a href='action:config'>edit repository settings</a> instead."));
+  setLogVisible(true);
+  return false;
 }
 
 void RepoView::amendCommit() {
@@ -2607,9 +2619,7 @@ void RepoView::promptToAddTag(const git::Commit &commit) {
     QString msg = dialog->message();
     QString link = commit.link();
     LogEntry *entry = addLogEntry(link, tr("Tag"));
-    git::TagRef tag =
-        mRepo.createTag(commit, name, msg, force, mDetails->overrideUser(),
-                        mDetails->overrideEmail());
+    git::TagRef tag = mRepo.createTag(commit, name, msg, force);
 
     git::Remote remote = dialog->remote();
     if (tag.isValid())
@@ -2701,13 +2711,15 @@ bool RepoView::reword(const git::Commit &commit, const QString &message) {
   if (!head.isValid() || !head.isLocalBranch())
     return fail(tr("You are not currently on a branch."));
 
+  if (!checkIdentity(entry))
+    return false;
+
   // The files don't change, so neither do the index and the working
   // directory when it's undone.
   mUndo->setMode(UndoHistory::Soft);
 
   git::Commit tip = head.target();
-  git::Signature committer = mRepo.defaultSignature(
-      nullptr, mDetails->overrideUser(), mDetails->overrideEmail());
+  git::Signature committer = mRepo.defaultSignature();
 
   git::Commit reworded;
   if (commit.id() == tip.id()) {

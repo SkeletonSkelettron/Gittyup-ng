@@ -39,14 +39,10 @@ public:
 
 private:
   Rebase();
-  Rebase(git_repository *repo, git_rebase *rebase = nullptr,
-         const QString &overrideUser = QString(),
-         const QString &overrideEmail = QString());
+  Rebase(git_repository *repo, git_rebase *rebase = nullptr);
 
   git_repository *mRepo;
   QSharedPointer<git_rebase> d;
-  QString mOverrideUser;
-  QString mOverrideEmail;
 
   friend class Repository;
 };

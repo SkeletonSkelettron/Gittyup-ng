@@ -97,9 +97,8 @@ class DetailView : public QObject {
   Q_PROPERTY(bool mergeAbortVisible READ isMergeAbortVisible NOTIFY
                  buttonsChanged)
   Q_PROPERTY(QString mergeAbortText READ mergeAbortText NOTIFY buttonsChanged)
+  // The user name and email that commits record.
   Q_PROPERTY(QString authorText READ authorText NOTIFY authorChanged)
-  Q_PROPERTY(bool authorOverridden READ isAuthorOverridden NOTIFY
-                 authorChanged)
 
 public:
   // Keep in sync with DetailsPanel.qml.
@@ -142,8 +141,6 @@ public:
   void findNext();
   void findPrevious();
 
-  QString overrideUser() const { return mOverrideUser; }
-  QString overrideEmail() const { return mOverrideEmail; }
 
   int mode() const { return mMode; }
   bool isLoading() const { return mLoading; }
@@ -183,7 +180,6 @@ public:
   QString statusText() const { return mStatusText; }
   QString commitText() const { return mCommitText; }
   QString authorText() const;
-  bool isAuthorOverridden() const;
 
   // QML interface
   Q_INVOKABLE void selectFile(int list, int row);
@@ -201,8 +197,6 @@ public:
   Q_INVOKABLE void setListMode(bool list);
   Q_INVOKABLE void selectParent(const QString &id);
   Q_INVOKABLE void copyId();
-  Q_INVOKABLE void changeAuthor();
-  Q_INVOKABLE void resetAuthor();
   Q_INVOKABLE void commitChanges();
   Q_INVOKABLE void abortMerge();
   Q_INVOKABLE void abortRebase();
@@ -295,9 +289,6 @@ private:
   bool mRebaseOngoing = false;
   bool mMergeAbortVisible = false;
   QString mMergeAbortText;
-
-  QString mOverrideUser;
-  QString mOverrideEmail;
 };
 
 #endif
