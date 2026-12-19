@@ -146,7 +146,7 @@ git::Id TestRefDrop::commit(const QString &name) {
   file.close();
 
   mRepo->index().setStaged({name}, true);
-  git::Commit commit = mRepo->commit(QString("Add %1").arg(name));
+  git::Commit commit = Test::commit(mRepo, QString("Add %1").arg(name));
   return commit.id();
 }
 

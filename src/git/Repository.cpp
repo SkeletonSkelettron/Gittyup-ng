@@ -847,12 +847,6 @@ bool Repository::amend(const git::Commit &commitToAmend,
   return commitToAmend.amend(author, committer, commitMessage);
 }
 
-Commit Repository::commit(const QString &message,
-                          const AnnotatedCommit &mergeHead) {
-  Signature signature = defaultSignature();
-  return commit(signature, signature, message, mergeHead);
-}
-
 Commit Repository::commit(const Signature &author, const Signature &committer,
                           const QString &message,
                           const AnnotatedCommit &mergeHead) {

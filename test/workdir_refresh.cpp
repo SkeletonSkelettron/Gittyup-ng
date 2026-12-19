@@ -50,7 +50,7 @@ void TestWorkdirRefresh::initTestCase() {
   QDir(mRepo->workdir()).mkpath("dir");
   write(mRepo->workdir().filePath("dir/other.txt"), "other\n");
   mRepo->index().setStaged({"file.txt", "dir/other.txt"}, true);
-  QVERIFY(mRepo->commit("initial"));
+  QVERIFY(Test::commit(mRepo, "initial"));
 
   mWindow = new MainWindow(mRepo);
   mWindow->show();

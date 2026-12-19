@@ -9,7 +9,9 @@
 
 #include "Test.h"
 #include "Debug.h"
+#include "git/Commit.h"
 #include "git/Config.h"
+#include "git/Signature.h"
 #include "ui/RepoView.h"
 #include "git2/common.h"
 #include "git2/config.h"
@@ -141,6 +143,11 @@ QString extractRepository(const QString &filename) {
     return "";
   }
   return exportFolder; // successfully extracted
+}
+
+git::Commit commit(git::Repository repo, const QString &message) {
+  git::Signature signature = repo.defaultSignature();
+  return repo.commit(signature, signature, message);
 }
 
 void initRepo(git::Repository &repo) {

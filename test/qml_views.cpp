@@ -123,7 +123,7 @@ void TestQmlViews::initTestCase() {
   file.write("content\n");
   file.close();
   mRepo->index().setStaged({"file.txt"}, true);
-  QVERIFY(mRepo->commit("initial"));
+  QVERIFY(Test::commit(mRepo, "initial"));
 
   QVERIFY(file.open(QFile::WriteOnly | QFile::Append));
   file.write("change\n");
@@ -527,7 +527,7 @@ void TestQmlViews::hide() {
   file.write("side\n");
   file.close();
   repo.index().setStaged({"side.txt"}, true);
-  git::Commit second = repo.commit("side");
+  git::Commit second = Test::commit(repo, "side");
   git::Branch side = repo.createBranch("side", second);
   repo.head().setTarget(first, "test");
   QTRY_VERIFY(!commits->isLoading());

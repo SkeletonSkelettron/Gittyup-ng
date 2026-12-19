@@ -139,7 +139,7 @@ git::Commit TestPullBranch::commit(git::Repository repo, const QString &name) {
   file.close();
 
   repo.index().setStaged({name}, true);
-  return repo.commit(QString("Add %1").arg(name));
+  return Test::commit(repo, QString("Add %1").arg(name));
 }
 
 git::Commit TestPullBranch::target(const QString &branch) {

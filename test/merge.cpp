@@ -208,7 +208,7 @@ void TestMerge::mergeDuringMerge() {
     file.write(name.toUtf8() + '\n');
     file.close();
     mRepo->index().setStaged({name}, true);
-    QVERIFY(mRepo->commit(QString("Add %1").arg(name)));
+    QVERIFY(Test::commit(mRepo, QString("Add %1").arg(name)));
   }
 
   view->checkout(mRepo->lookupRef(QString("refs/heads/%1").arg(mMainBranch)));

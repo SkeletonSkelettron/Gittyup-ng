@@ -63,7 +63,7 @@ private:
 void TestUndo::initTestCase() {
   write("file.txt", "content\n");
   mRepo->index().setStaged({"file.txt"}, true);
-  QVERIFY(mRepo->commit("initial"));
+  QVERIFY(Test::commit(mRepo, "initial"));
   mFirst = head();
   mMain = mRepo->head().name();
 
@@ -541,7 +541,7 @@ void TestUndo::lockedHeadSubmodule() {
   file.write("child\n");
   file.close();
   child->index().setStaged({"child.txt"}, true);
-  QVERIFY(child->commit("Child"));
+  QVERIFY(Test::commit(child, "Child"));
   git::Cli cli(repo->workdir().path());
   QCOMPARE(cli.run({"commit", "--allow-empty", "-qm", "Base"}).exitCode, 0);
   QString main = repo->head().name();

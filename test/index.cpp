@@ -355,7 +355,7 @@ void TestIndex::stageLinesRejectsCleanFailure() {
   QVERIFY(write(".gitattributes", "file.txt filter=gittyup-index-required\n"));
   repo->gitConfig().setValue("filter.gittyup-index-required.required", true);
   repo->index().setStaged({".gitattributes"}, true);
-  QVERIFY(repo->commit("Add attributes"));
+  QVERIFY(Test::commit(repo, "Add attributes"));
   QVERIFY(write("staged.txt", "keep staged\n"));
   repo->index().setStaged({"staged.txt"}, true);
   QVERIFY(write("file.txt", "first\nsecond\n"));

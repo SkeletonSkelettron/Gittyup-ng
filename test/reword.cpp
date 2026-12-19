@@ -98,7 +98,7 @@ void TestReword::tip() {
   QVERIFY(history->redo());
   QCOMPARE(head().id(), reworded.id());
 
-  QVERIFY(mRepo->commit("Add staged.txt").isValid());
+  QVERIFY(Test::commit(mRepo, "Add staged.txt").isValid());
 }
 
 // An older commit is replaced, and the commits after it are picked onto it.
@@ -147,7 +147,7 @@ void TestReword::older() {
   QVERIFY(history->redo());
   QCOMPARE(head().id(), newC.id());
 
-  QVERIFY(mRepo->commit("Add staged2.txt").isValid());
+  QVERIFY(Test::commit(mRepo, "Add staged2.txt").isValid());
 }
 
 void TestReword::notRewordable() {
@@ -208,7 +208,7 @@ git::Commit TestReword::commit(const QString &name) {
     return git::Commit();
 
   mRepo->index().setStaged({name}, true);
-  return mRepo->commit(QString("Add %1").arg(name));
+  return Test::commit(mRepo, QString("Add %1").arg(name));
 }
 
 QString TestReword::staged() {

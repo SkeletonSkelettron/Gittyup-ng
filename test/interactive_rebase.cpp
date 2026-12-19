@@ -180,7 +180,7 @@ void TestInteractiveRebase::otherBranch() {
 // rebase keeps the commits that start empty.
 void TestInteractiveRebase::rewordEmpty() {
   git::Commit base = head();
-  git::Commit empty = mRepo->commit("Empty marker");
+  git::Commit empty = Test::commit(mRepo, "Empty marker");
   QVERIFY(empty.isValid());
   QCOMPARE(git::Object(empty.tree()).id(), git::Object(base.tree()).id());
 
@@ -209,7 +209,7 @@ git::Commit TestInteractiveRebase::commit(const QString &name,
   file.close();
 
   mRepo->index().setStaged({name}, true);
-  return mRepo->commit(QString("Add %1").arg(name));
+  return Test::commit(mRepo, QString("Add %1").arg(name));
 }
 
 QStringList TestInteractiveRebase::summaries() {

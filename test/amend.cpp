@@ -305,7 +305,7 @@ void TestAmend::testAmendStale() {
     file.write(name.toUtf8() + "\n");
     file.close();
     repo->index().setStaged({name}, true);
-    return repo->commit(QString("Add %1").arg(name));
+    return Test::commit(repo, QString("Add %1").arg(name));
   };
 
   git::Commit first = commit("a.txt");

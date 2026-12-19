@@ -172,7 +172,7 @@ void TestRemotes::commit(git::Repository repo) {
   file.close();
 
   repo.index().setStaged({"file.txt"}, true);
-  QVERIFY(repo.commit("initial").isValid());
+  QVERIFY(Test::commit(repo, "initial").isValid());
 }
 
 // Run git in the repository, for what Gittyup doesn't do itself.

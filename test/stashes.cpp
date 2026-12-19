@@ -201,7 +201,7 @@ void TestStashes::commit(const QString &name, const QByteArray &content) {
   // Read the index that git changed, as a refresh of the view would.
   mRepo->index().read();
   mRepo->index().setStaged({name}, true);
-  QVERIFY(mRepo->commit(QString("Change %1").arg(name)).isValid());
+  QVERIFY(Test::commit(mRepo, QString("Change %1").arg(name)).isValid());
 }
 
 // Throw away the changes and conflicts that a stash left.

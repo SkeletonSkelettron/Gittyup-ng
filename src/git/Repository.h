@@ -162,9 +162,6 @@ public:
   RevWalk walker(int sort = GIT_SORT_NONE) const;
   Commit lookupCommit(const QString &prefix) const;
   Commit lookupCommit(const Id &id) const;
-  // Commit as the user of defaultSignature().
-  Commit commit(const QString &message,
-                const AnnotatedCommit &mergeHead = AnnotatedCommit());
   Commit commit(const Signature &author, const Signature &commiter,
                 const QString &message,
                 const AnnotatedCommit &mergeHead = AnnotatedCommit());

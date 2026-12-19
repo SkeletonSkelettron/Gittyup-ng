@@ -85,12 +85,12 @@ void TestDiffView::loadsAllHunks() {
   auto before = contents(manyFiles, "before");
   QVERIFY(writeFiles(workdir, before));
   repo->index().setStaged(before.keys(), true);
-  QVERIFY(repo->commit("initial"));
+  QVERIFY(Test::commit(repo, "initial"));
 
   QVERIFY(writeFiles(workdir, contents(manyFiles, "after")));
   if (committed) {
     repo->index().setStaged(before.keys(), true);
-    QVERIFY(repo->commit("change"));
+    QVERIFY(Test::commit(repo, "change"));
   }
 
   MainWindow window(repo);
@@ -152,7 +152,7 @@ void TestDiffView::wholeFile() {
   QDir workdir = repo->workdir();
   QVERIFY(writeFiles(workdir, {{"file.txt", text({})}, {"other.txt", "a\n"}}));
   repo->index().setStaged({"file.txt", "other.txt"}, true);
-  QVERIFY(repo->commit("initial"));
+  QVERIFY(Test::commit(repo, "initial"));
 
   QMap<int, QString> changes = {{5, "changed 5"}, {25, "changed 25"}};
   QVERIFY(writeFiles(workdir, {{"file.txt", text(changes)},
@@ -160,7 +160,7 @@ void TestDiffView::wholeFile() {
                                {"new.txt", "new\n"}}));
   if (committed) {
     repo->index().setStaged({"file.txt", "other.txt", "new.txt"}, true);
-    QVERIFY(repo->commit("change"));
+    QVERIFY(Test::commit(repo, "change"));
   }
 
   MainWindow window(repo);
@@ -269,13 +269,13 @@ void TestDiffView::whitespaceChanges() {
   QVERIFY(writeFiles(
       workdir, {{"file.txt", text({{5, "line 5  "}})}, {"other.txt", "a\n"}}));
   repo->index().setStaged({"file.txt", "other.txt"}, true);
-  QVERIFY(repo->commit("initial"));
+  QVERIFY(Test::commit(repo, "initial"));
 
   QVERIFY(writeFiles(workdir, {{"file.txt", text({{25, "changed 25"}})},
                                {"other.txt", "b\n"}}));
   if (committed) {
     repo->index().setStaged({"file.txt", "other.txt"}, true);
-    QVERIFY(repo->commit("change"));
+    QVERIFY(Test::commit(repo, "change"));
   }
 
   MainWindow window(repo);

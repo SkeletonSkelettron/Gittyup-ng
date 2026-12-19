@@ -53,7 +53,7 @@ void TestTags::initTestCase() {
   file.close();
 
   mRepo->index().setStaged({"file.txt"}, true);
-  QVERIFY(mRepo->commit("initial").isValid());
+  QVERIFY(Test::commit(mRepo, "initial").isValid());
 
   mWindow = new MainWindow(mRepo);
   mWindow->show();

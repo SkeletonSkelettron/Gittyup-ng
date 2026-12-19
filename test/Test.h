@@ -55,6 +55,8 @@ private:
 };
 
 void refresh(RepoView *repoView, bool expectDirty = true);
+// Commit the index as the user of the configuration.
+git::Commit commit(git::Repository repo, const QString &message);
 void fetch(RepoView *repoView, git::Remote remote);
 QString extractRepository(const QString &filename);
 void initRepo(git::Repository &repo);

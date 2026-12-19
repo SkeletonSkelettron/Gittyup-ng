@@ -258,7 +258,7 @@ void TestTreeView::selectionSurvivesPush() {
     file.write("content");
     file.close();
     repo.index().setStaged({"newfile.txt"}, true);
-    QVERIFY(repo.commit("second commit"));
+    QVERIFY(Test::commit(repo, "second commit"));
   }
 
   // Wait for the resulting selection/diff to settle before the real push.

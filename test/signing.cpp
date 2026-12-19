@@ -131,7 +131,7 @@ void TestSigning::missingKey() {
 
   // Without signing it works again.
   mRepo->gitConfig().setValue("commit.gpgsign", false);
-  git::Commit plain = mRepo->commit("Add b.txt");
+  git::Commit plain = Test::commit(mRepo, "Add b.txt");
   QVERIFY(plain.isValid());
   QCOMPARE(plain.signatureKind(), QString());
 }
@@ -243,7 +243,7 @@ git::Commit TestSigning::commit(const QString &name) {
   file.close();
 
   mRepo->index().setStaged({name}, true);
-  return mRepo->commit(QString("Add %1").arg(name));
+  return Test::commit(mRepo, QString("Add %1").arg(name));
 }
 
 TEST_MAIN(TestSigning)
