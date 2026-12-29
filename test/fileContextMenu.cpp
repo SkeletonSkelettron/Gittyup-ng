@@ -4,6 +4,7 @@
 #include "ui/MainWindow.h"
 #include "ui/RepoView.h"
 #include "ui/IgnoreDialog.h"
+#include "git/Cli.h"
 #include "git/Diff.h"
 #include "git/Reference.h"
 
@@ -49,6 +50,8 @@ private slots:
   void testRemoveUntrackedFolder();
   void testCheckoutKeepsLocalFiles();
   void testStashFile();
+  void testSeveralFiles();
+  void testStageFiles();
 };
 
 using namespace git;
@@ -738,6 +741,91 @@ void TestFileContextMenu::testStashFile() {
   action = unchanged.findChild<QAction *>("StashAction");
   QVERIFY(action);
   QVERIFY(!action->isEnabled());
+}
+
+// The actions that are for a single file are shown disabled for several files.
+void TestFileContextMenu::testSeveralFiles() {
+  INIT_REPO("TestRepository.zip");
+
+  for (const QString &name : {"file.txt", "file2.txt"}) {
+    QFile file(repo.workdir().filePath(name));
+    QVERIFY(file.open(QFile::WriteOnly));
+    file.write("changed\n");
+  }
+  Test::refresh(repoView);
+
+  // 1 or 0, or -1 without such an action.
+  auto enabled = [](const FileContextMenu &menu, const QString &text) {
+    for (QAction *action : menu.actions()) {
+      if (action->text() == text)
+        return action->isEnabled() ? 1 : 0;
+    }
+    return -1;
+  };
+
+  FileContextMenu one(repoView, {"file.txt"}, git::Index());
+  FileContextMenu several(repoView, {"file.txt", "file2.txt"}, git::Index());
+  for (const QString &text : {"Edit in External Editor", "Copy File Name",
+                              "Filter History", "Navigate to"}) {
+    QVERIFY2(enabled(one, text) == 1, qPrintable(text));
+    QVERIFY2(enabled(several, text) == 0, qPrintable(text));
+  }
+  for (const QString &text : {"Stash", "Discard Changes"}) {
+    QVERIFY2(enabled(one, text) == 1, qPrintable(text));
+    QVERIFY2(enabled(several, text) == 1, qPrintable(text));
+  }
+}
+
+// Stage and Unstage are for all chosen files that aren't, or are, staged. The
+// lists of the details give no index.
+void TestFileContextMenu::testStageFiles() {
+  INIT_REPO("TestRepository.zip");
+
+  QDir dir = repo.workdir();
+  for (const QString &name :
+       {"file.txt", "file2.txt", "folder1/file.txt", "folder1/new.txt"}) {
+    QFile file(dir.filePath(name));
+    QVERIFY(file.open(QFile::WriteOnly));
+    file.write("changed\n");
+  }
+
+  git::Cli cli(dir.path());
+  auto status = [&cli] {
+    QByteArray output = cli.run({"status", "--porcelain", "-uall", "--",
+                                 "file.txt", "file2.txt", "folder1"})
+                            .output;
+    return QString::fromUtf8(output).split('\n', Qt::SkipEmptyParts);
+  };
+
+  QCOMPARE(cli.run({"add", "file2.txt"}).exitCode, 0);
+  Test::refresh(repoView);
+
+  // Both are for some of the files.
+  QStringList files = {"file.txt", "file2.txt", "folder1/new.txt"};
+  FileContextMenu mixed(repoView, files, git::Index());
+  QAction *stage = mixed.findChild<QAction *>("StageAction");
+  QAction *unstage = mixed.findChild<QAction *>("UnstageAction");
+  QVERIFY(stage && unstage);
+  QVERIFY(stage->isEnabled());
+  QVERIFY(unstage->isEnabled());
+
+  stage->trigger();
+  QCOMPARE(status(), QStringList({"M  file.txt", "M  file2.txt",
+                                  " M folder1/file.txt",
+                                  "A  folder1/new.txt"}));
+
+  Test::refresh(repoView);
+  FileContextMenu staged(repoView, files, git::Index());
+  stage = staged.findChild<QAction *>("StageAction");
+  unstage = staged.findChild<QAction *>("UnstageAction");
+  QVERIFY(stage && unstage);
+  QVERIFY(!stage->isEnabled());
+  QVERIFY(unstage->isEnabled());
+
+  unstage->trigger();
+  QCOMPARE(status(), QStringList({" M file.txt", " M file2.txt",
+                                  " M folder1/file.txt",
+                                  "?? folder1/new.txt"}));
 }
 
 TEST_MAIN(TestFileContextMenu)

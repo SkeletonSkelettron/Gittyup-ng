@@ -2,7 +2,9 @@ import QtQuick
 import QtQuick.Controls.Basic as Controls
 import Gittyup
 
-// Changed files of a diff. 'list' identifies the model in DetailView.
+// Changed files of a diff. 'list' identifies the model in DetailView. A click
+// shows the diff of a file, and with Ctrl or Shift it selects several files for
+// the context menu.
 ListView {
     id: root
 
@@ -11,6 +13,8 @@ ListView {
     // Show buttons to stage (1) or unstage (-1) files, or none (0).
     property int stageAction: 0
     property bool discardable: false
+    // Highlight the shown file while no files are selected.
+    property bool markShown: true
 
     clip: true
     boundsBehavior: Flickable.StopAtBounds
@@ -29,8 +33,11 @@ ListView {
         required property int depth
         required property bool isDir
         required property bool expanded
+        required property bool inSelection
 
-        readonly property bool selected: !isDir && path === detailView.selectedFile
+        readonly property bool selected: root.model.selectedCount > 0
+            ? inSelection
+            : root.markShown && !isDir && path === detailView.selectedFile
         readonly property bool hovered: mouse.containsMouse || stageMouse.containsMouse
                                         || discardMouse.containsMouse
 
@@ -56,7 +63,7 @@ ListView {
                     const p = mapToItem(null, event.x, event.y)
                     detailView.showFileMenu(root.list, row.index, p.x, p.y)
                 } else {
-                    detailView.selectFile(root.list, row.index)
+                    detailView.selectFile(root.list, row.index, event.modifiers)
                 }
             }
         }

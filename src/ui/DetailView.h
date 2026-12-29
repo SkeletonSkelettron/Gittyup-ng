@@ -182,13 +182,16 @@ public:
   QString authorText() const;
 
   // QML interface
-  Q_INVOKABLE void selectFile(int list, int row);
+  // With the control or the shift key, select several files instead of showing
+  // the one of the row.
+  Q_INVOKABLE void selectFile(int list, int row, int modifiers = 0);
   Q_INVOKABLE void selectPath(const QString &path);
   Q_INVOKABLE void closeFile();
   Q_INVOKABLE void stageFiles(int list, int row, bool staged);
   Q_INVOKABLE void discardFiles(int list, int row);
   Q_INVOKABLE void discardFile(const QString &path);
   Q_INVOKABLE void editFile(const QString &path);
+  // The menu of all selected files if the row is one of them.
   Q_INVOKABLE void showFileMenu(int list, int row, qreal x, qreal y);
   Q_INVOKABLE void showTreeMenu(const QString &path, qreal x, qreal y);
   Q_INVOKABLE void openTreeFile(const QString &path);
@@ -228,6 +231,8 @@ private:
   bool showContent(const QString &path);
 
   ChangedFilesModel *model(int list) const;
+  // Clear the selection of all lists but 'except'.
+  void clearSelection(ChangedFilesModel *except = nullptr);
   void setMode(Mode mode);
   void setCommits(const QList<git::Commit> &commits);
   void setReferences(const QList<git::Commit> &commits);

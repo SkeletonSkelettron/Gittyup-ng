@@ -138,6 +138,7 @@ Controls.Menu {
                 const component = Qt.createComponent("ContextMenu.qml")
                 const menu = component.createObject(root, {
                     title: item.text,
+                    enabled: item.enabled,
                     items: item.submenu,
                     submenu: true
                 })

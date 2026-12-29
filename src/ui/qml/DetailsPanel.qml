@@ -19,6 +19,12 @@ Rectangle {
     readonly property int unstagedFiles: 1
     readonly property int stagedFiles: 2
 
+    // The number of files, after the number of the selected ones.
+    function countText(files) {
+        return files.selectedCount > 0 ? files.selectedCount + "/" + files.fileCount
+                                       : files.fileCount
+    }
+
     // The commit whose message is being changed. The editor closes when
     // another commit is selected.
     property string rewordId: ""
@@ -669,7 +675,7 @@ Rectangle {
 
             Text {
                 Layout.fillWidth: true
-                text: qsTr("Unstaged Files (%1)").arg(detailView.unstagedFiles.fileCount)
+                text: qsTr("Unstaged Files (%1)").arg(root.countText(detailView.unstagedFiles))
                 elide: Text.ElideRight
                 color: Theme.text
                 font.pixelSize: 12
@@ -692,6 +698,7 @@ Rectangle {
             Layout.minimumHeight: 60
             model: detailView.unstagedFiles
             list: root.unstagedFiles
+            markShown: detailView.stagedFiles.selectedCount === 0
             stageAction: 1
             discardable: true
         }
@@ -712,7 +719,7 @@ Rectangle {
 
             Text {
                 Layout.fillWidth: true
-                text: qsTr("Staged Files (%1)").arg(detailView.stagedFiles.fileCount)
+                text: qsTr("Staged Files (%1)").arg(root.countText(detailView.stagedFiles))
                 elide: Text.ElideRight
                 color: Theme.text
                 font.pixelSize: 12
@@ -733,6 +740,7 @@ Rectangle {
             Layout.minimumHeight: 60
             model: detailView.stagedFiles
             list: root.stagedFiles
+            markShown: detailView.unstagedFiles.selectedCount === 0
             stageAction: -1
         }
 

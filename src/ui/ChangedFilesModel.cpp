@@ -79,6 +79,16 @@ void ChangedFilesModel::rebuild() {
 
   mFileCount = files.size();
 
+  mPaths.clear();
+  for (const Item &file : files)
+    mPaths.append(file.path);
+
+  // Files that aren't listed anymore aren't selected either. There is no diff
+  // while it's loaded: the selection waits for the next one.
+  bool selected = !mSelected.isEmpty();
+  if (selected && mDiff.isValid())
+    mSelected.intersect(QSet<QString>(mPaths.cbegin(), mPaths.cend()));
+
   if (mList) {
     std::sort(files.begin(), files.end(), [](const Item &lhs, const Item &rhs) {
       return lhs.path.compare(rhs.path, Qt::CaseInsensitive) < 0;
@@ -144,6 +154,8 @@ void ChangedFilesModel::rebuild() {
 
   endResetModel();
   emit fileCountChanged();
+  if (selected)
+    updateSelection();
 }
 
 QString ChangedFilesModel::path(int row) const {
@@ -207,6 +219,101 @@ void ChangedFilesModel::toggle(int row) {
   rebuild();
 }
 
+bool ChangedFilesModel::isSelected(int row) const {
+  if (row < 0 || row >= mItems.size() || mSelected.isEmpty())
+    return false;
+
+  const Item &item = mItems.at(row);
+  return item.isDir ? !mUnselectedDirs.contains(item.path)
+                    : mSelected.contains(item.path);
+}
+
+QStringList ChangedFilesModel::selectedFiles() const {
+  QStringList result;
+  for (const QString &path : mPaths) {
+    if (mSelected.contains(path))
+      result.append(path);
+  }
+
+  return result;
+}
+
+void ChangedFilesModel::toggleSelection(int row) {
+  bool selected = isSelected(row);
+  for (const QString &file : files(row)) {
+    if (selected) {
+      mSelected.remove(file);
+    } else {
+      mSelected.insert(file);
+    }
+  }
+
+  mAnchor = path(row);
+  updateSelection();
+}
+
+void ChangedFilesModel::extendSelection(int row, bool add) {
+  if (row < 0 || row >= mItems.size())
+    return;
+
+  int anchor = 0;
+  while (anchor < mItems.size() && mItems.at(anchor).path != mAnchor)
+    ++anchor;
+
+  if (anchor == mItems.size()) {
+    anchor = row;
+    mAnchor = path(row);
+  }
+
+  if (!add)
+    mSelected.clear();
+
+  for (int i = qMin(anchor, row); i <= qMax(anchor, row); ++i) {
+    // The files of an expanded directory have rows of their own.
+    const Item &item = mItems.at(i);
+    if (item.isDir && !mCollapsed.contains(item.path))
+      continue;
+
+    for (const QString &file : files(i))
+      mSelected.insert(file);
+  }
+
+  updateSelection();
+}
+
+void ChangedFilesModel::clearSelection() {
+  mAnchor.clear();
+  if (mSelected.isEmpty())
+    return;
+
+  mSelected.clear();
+  updateSelection();
+}
+
+void ChangedFilesModel::updateSelection() {
+  mUnselectedDirs.clear();
+  if (!mSelected.isEmpty()) {
+    for (const QString &path : mPaths) {
+      if (mSelected.contains(path))
+        continue;
+
+      int slash = path.lastIndexOf('/');
+      while (slash > 0) {
+        QString dir = path.left(slash);
+        if (mUnselectedDirs.contains(dir))
+          break;
+
+        mUnselectedDirs.insert(dir);
+        slash = dir.lastIndexOf('/');
+      }
+    }
+  }
+
+  if (!mItems.isEmpty())
+    emit dataChanged(index(0), index(mItems.size() - 1), {SelectedRole});
+  emit selectionChanged();
+}
+
 int ChangedFilesModel::rowCount(const QModelIndex &parent) const {
   return parent.isValid() ? 0 : mItems.size();
 }
@@ -235,6 +342,8 @@ QVariant ChangedFilesModel::data(const QModelIndex &index, int role) const {
       return item.isDir;
     case ExpandedRole:
       return item.isDir && !mCollapsed.contains(item.path);
+    case SelectedRole:
+      return isSelected(index.row());
   }
 
   return QVariant();
@@ -244,5 +353,6 @@ QHash<int, QByteArray> ChangedFilesModel::roleNames() const {
   return {{PathRole, "path"},       {NameRole, "name"},
           {DirRole, "dir"},         {StatusRole, "status"},
           {StageStateRole, "stageState"}, {DepthRole, "depth"},
-          {IsDirRole, "isDir"},     {ExpandedRole, "expanded"}};
+          {IsDirRole, "isDir"},     {ExpandedRole, "expanded"},
+          {SelectedRole, "inSelection"}};
 }

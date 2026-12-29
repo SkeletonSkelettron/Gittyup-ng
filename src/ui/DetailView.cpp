@@ -242,6 +242,13 @@ ChangedFilesModel *DetailView::model(int list) const {
   }
 }
 
+void DetailView::clearSelection(ChangedFilesModel *except) {
+  for (ChangedFilesModel *model : {mFiles, mStagedFiles, mUnstagedFiles}) {
+    if (model != except)
+      model->clearSelection();
+  }
+}
+
 void DetailView::commit(bool force) {
   if (mView->commit(mMessage, nullptr, force)) {
     mCommitted = mDiff;
@@ -401,7 +408,11 @@ void DetailView::updateFiles() {
     model->setHideUntracked(hide);
   }
 
+  // A commit can have the same files, but they weren't selected there.
   bool wip = mDiff.isValid() && mDiff.isStatusDiff();
+  if (mDiff.isValid() && !wip)
+    clearSelection();
+
   mFiles->setDiff(wip ? git::Diff() : mDiff);
   mStagedFiles->setDiff(wip ? mDiff : git::Diff());
   mUnstagedFiles->setDiff(wip ? mDiff : git::Diff());
@@ -725,13 +736,34 @@ QString DetailView::authorText() const {
   return QString("%1 <%2>").arg(signature.name(), signature.email());
 }
 
-void DetailView::selectFile(int list, int row) {
+void DetailView::selectFile(int list, int row, int modifiers) {
   ChangedFilesModel *files = model(list);
+  Qt::KeyboardModifiers keys = Qt::KeyboardModifiers::fromInt(modifiers);
+  bool add = keys.testFlag(Qt::ControlModifier);
+  bool extend = keys.testFlag(Qt::ShiftModifier);
+  if (add || extend) {
+    // The files are selected in one list. The shown file looks selected
+    // already, so it's the first one.
+    clearSelection(files);
+    int shown = files->rowOf(mFile);
+    if (files->selectedCount() == 0 && shown >= 0)
+      files->toggleSelection(shown);
+
+    if (extend) {
+      files->extendSelection(row, add);
+    } else {
+      files->toggleSelection(row);
+    }
+    return;
+  }
+
+  // The selection stays, to add files of the directory.
   if (files->isDir(row)) {
     files->toggle(row);
     return;
   }
 
+  clearSelection();
   selectPath(files->path(row));
 }
 
@@ -810,7 +842,12 @@ void DetailView::editFile(const QString &path) {
 }
 
 void DetailView::showFileMenu(int list, int row, qreal x, qreal y) {
-  QStringList files = model(list)->files(row);
+  ChangedFilesModel *model = this->model(list);
+  bool selected = model->isSelected(row);
+  if (!selected)
+    clearSelection();
+
+  QStringList files = selected ? model->selectedFiles() : model->files(row);
   if (files.isEmpty())
     return;
 

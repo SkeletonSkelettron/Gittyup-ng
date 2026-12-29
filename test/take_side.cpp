@@ -170,8 +170,19 @@ void TestTakeSide::menu() {
   QVERIFY(hasAction(deleted, current));
   QVERIFY(hasAction(deleted, incoming));
 
+  // Stage doesn't resolve conflicts, also not among other files.
+  FileContextMenu several(view, {"f.txt", "new.txt"}, git::Index());
+  QAction *stage = action(several, "Stage");
+  QVERIFY(stage);
+  QVERIFY(stage->isEnabled());
+  stage->trigger();
+  QCOMPARE(runGit(dir, {"status", "--porcelain", "--", "f.txt", "new.txt"}),
+           QString("UU f.txt\nA  new.txt"));
+
   // The lists of the details give no index.
   FileContextMenu menu(view, {"f.txt"}, git::Index());
+  QVERIFY(action(menu, "Stage"));
+  QVERIFY(!action(menu, "Stage")->isEnabled());
   QVERIFY(action(menu, current));
   QAction *theirs = action(menu, incoming);
   QVERIFY(theirs);

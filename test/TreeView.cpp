@@ -70,6 +70,7 @@ private slots:
   void selectionSurvivesPush();
   void dirtySubmoduleAndStagedSubmodule();
   void conflictedAndStagedFile();
+  void selectSeveralFiles();
 
 private:
 };
@@ -341,6 +342,76 @@ void TestTreeView::conflictedAndStagedFile() {
     QCOMPARE(rows(unstagedModel),
              QStringList({"folder/", "folder/conflictedFile.txt"}));
   }
+}
+
+// A click with control or shift selects several files of a list. The shown
+// file is the first of them.
+void TestTreeView::selectSeveralFiles() {
+  INIT_REPO("TestRepository.zip");
+
+  for (const QString &name :
+       {"file.txt", "file2.txt", "folder1/file.txt", "folder1/file2.txt"}) {
+    QFile file(repo.workdir().filePath(name));
+    QVERIFY(file.open(QFile::WriteOnly));
+    file.write("changed\n");
+  }
+
+  refresh(repoView);
+
+  ChangedFilesModel *unstagedModel = model(details, DetailView::UnstagedFiles);
+  {
+    // Wait for refresh
+    auto timeout = Timeout(10000, "Repository didn't refresh in time");
+    while (unstagedModel->fileCount() < 4)
+      qWait(10);
+  }
+
+  auto click = [&](const QString &path, Qt::KeyboardModifiers modifiers) {
+    details->selectFile(DetailView::UnstagedFiles, unstagedModel->rowOf(path),
+                        modifiers.toInt());
+  };
+  auto selected = [&] {
+    QStringList files = unstagedModel->selectedFiles();
+    files.sort();
+    return files;
+  };
+
+  QCOMPARE(rows(unstagedModel),
+           QStringList({"folder1/", "folder1/file.txt", "folder1/file2.txt",
+                        "file.txt", "file2.txt"}));
+
+  click("file.txt", Qt::NoModifier);
+  QCOMPARE(details->file(), QString("file.txt"));
+  QCOMPARE(unstagedModel->selectedCount(), 0);
+
+  click("folder1/file.txt", Qt::ControlModifier);
+  QCOMPARE(details->file(), QString("file.txt"));
+  QCOMPARE(selected(), QStringList({"file.txt", "folder1/file.txt"}));
+
+  // The folder is selected with all of its files.
+  QVERIFY(!unstagedModel->isSelected(0));
+  click("folder1/file2.txt", Qt::ControlModifier);
+  QVERIFY(unstagedModel->isSelected(0));
+  details->selectFile(DetailView::UnstagedFiles, 0, Qt::ControlModifier);
+  QCOMPARE(selected(), QStringList({"file.txt"}));
+
+  // An expanded folder doesn't add files outside of the range.
+  click("folder1/file.txt", Qt::ControlModifier);
+  details->selectFile(DetailView::UnstagedFiles, 0, Qt::ShiftModifier);
+  QCOMPARE(selected(), QStringList({"folder1/file.txt"}));
+  click("file.txt", Qt::ShiftModifier);
+  QCOMPARE(selected(), QStringList({"file.txt", "folder1/file.txt",
+                                    "folder1/file2.txt"}));
+
+  // Files that are staged leave the list and the selection.
+  details->stageFiles(DetailView::UnstagedFiles,
+                      unstagedModel->rowOf("file.txt"), true);
+  QTRY_COMPARE(selected(),
+               QStringList({"folder1/file.txt", "folder1/file2.txt"}));
+
+  click("file2.txt", Qt::NoModifier);
+  QCOMPARE(details->file(), QString("file2.txt"));
+  QCOMPARE(unstagedModel->selectedCount(), 0);
 }
 
 TEST_MAIN(TestTreeView)

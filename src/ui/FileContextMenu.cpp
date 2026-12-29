@@ -84,27 +84,41 @@ void handlePath(const git::Repository &repo, const QString &path,
 }
 
 // The changed files of the status among 'files' and in the folders among them.
-QStringList stashableFiles(const git::Repository &repo, const git::Diff &diff,
-                           const QStringList &files) {
-  // git can't stash anything as long as there are conflicts.
+QStringList changedFiles(const git::Diff &diff, const QStringList &files) {
   QStringList result;
-  if (!diff.isStatusDiff() || diff.isConflicted())
+  if (!diff.isStatusDiff())
     return result;
 
-  QDir dir = repo.workdir();
   QSet<QString> names(files.begin(), files.end());
   for (int i = 0; i < diff.count(); ++i) {
     QString name = diff.name(i);
     bool chosen = names.contains(name);
-    for (const QString &file : files) {
-      if (chosen)
-        break;
-      chosen = name.startsWith(file + '/');
+    int slash = name.lastIndexOf('/');
+    while (!chosen && slash > 0) {
+      chosen = names.contains(name.left(slash));
+      slash = name.lastIndexOf('/', slash - 1);
     }
 
-    // Submodules and other repositories stay.
+    if (chosen)
+      result.append(name);
+  }
+
+  return result;
+}
+
+// The ones of the changed files that can be stashed.
+QStringList stashableFiles(const git::Repository &repo, const git::Diff &diff,
+                           const QStringList &changed) {
+  // git can't stash anything as long as there are conflicts.
+  QStringList result;
+  if (diff.isConflicted())
+    return result;
+
+  // Submodules and other repositories stay.
+  QDir dir = repo.workdir();
+  for (const QString &name : changed) {
     QFileInfo info(dir.filePath(name));
-    if (chosen && (info.isSymLink() || !info.isDir()))
+    if (info.isSymLink() || !info.isDir())
       result.append(name);
   }
 
@@ -129,7 +143,10 @@ FileContextMenu::FileContextMenu(RepoView *view, const QStringList &files,
   QList<ExternalTool *> diffTools;
   QList<ExternalTool *> diffToLocalTools;
   QList<ExternalTool *> mergeTools;
-  for (const QString &file : files) {
+
+  // The tools are for a single file. The ones of the first file are shown
+  // disabled for several files.
+  for (const QString &file : files.mid(0, 1)) {
     // Convert to absolute path.
     QString path = repo.workdir().filePath(file);
 
@@ -217,8 +234,9 @@ FileContextMenu::FileContextMenu(RepoView *view, const QStringList &files,
               [view, files, locked] { view->lfsSetLocked(files, !locked); });
   }
 
-  // Add single selection actions.
-  if (files.size() == 1) {
+  // Add single selection actions. They are disabled for several files.
+  if (!files.isEmpty()) {
+    bool single = (files.size() == 1);
     addSeparator();
 
     // Copy File Name
@@ -228,6 +246,7 @@ FileContextMenu::FileContextMenu(RepoView *view, const QStringList &files,
     QString abs = QDir::toNativeSeparators(dir.filePath(file));
     QString name = QFileInfo(file).fileName();
     QMenu *copy = addMenu(tr("Copy File Name"));
+    copy->menuAction()->setEnabled(single);
     if (!name.isEmpty() && name != file) {
       copy->addAction(name,
                       [name] { QApplication::clipboard()->setText(name); });
@@ -238,10 +257,13 @@ FileContextMenu::FileContextMenu(RepoView *view, const QStringList &files,
     addSeparator();
 
     // History
-    addAction(tr("Filter History"), [view, file] { view->setPathspec(file); });
+    QAction *history = addAction(
+        tr("Filter History"), [view, file] { view->setPathspec(file); });
+    history->setEnabled(single);
 
     // Navigate
     QMenu *navigate = addMenu(tr("Navigate to"));
+    navigate->menuAction()->setEnabled(single);
     QAction *nextAct = navigate->addAction(tr("Next Revision"));
     connect(nextAct, &QAction::triggered, [view, file] {
       if (git::Commit next = view->nextRevision(file)) {
@@ -260,7 +282,7 @@ FileContextMenu::FileContextMenu(RepoView *view, const QStringList &files,
       }
     });
 
-    if (index.isValid() && index.isStaged(file)) {
+    if (single && index.isValid() && index.isStaged(file)) {
       addSeparator();
 
       // Executable
@@ -282,55 +304,59 @@ void FileContextMenu::handleUncommittedChanges(const git::Index &index,
   git::Diff diff = mView->diff();
   git::Repository repo = mView->repo();
   const auto view = mView;
-  if (index.isValid()) {
+
+  // The file lists of the details give no index: use the one of the status.
+  git::Index status = index.isValid() ? index : diff.index();
+  QStringList changed = changedFiles(diff, files);
+  if (status.isValid()) {
     // Stage/Unstage
-    QAction *stage = addAction(tr("Stage"), [index, files] {
-      git::Index(index).setStaged(files, true);
-    });
-
-    QAction *unstage = addAction(tr("Unstage"), [index, files] {
-      git::Index(index).setStaged(files, false);
-    });
-
-    int staged = 0;
-    int unstaged = 0;
-    for (const QString &file : files) {
-      switch (index.isStaged(file)) {
+    QStringList staged;
+    QStringList unstaged;
+    for (const QString &file : changed) {
+      switch (status.isStaged(file)) {
         case git::Index::Disabled:
           break;
 
         case git::Index::Unstaged:
-          ++unstaged;
+          unstaged.append(file);
           break;
 
         case git::Index::PartiallyStaged:
-          ++staged;
-          ++unstaged;
+          staged.append(file);
+          unstaged.append(file);
           break;
 
         case git::Index::Staged:
-          ++staged;
+          staged.append(file);
           break;
 
         case git::Index::Conflicted:
-          // Taken with Take current or Take incoming below.
+          // Taken with Take current or Take incoming below. To stage it would
+          // resolve the conflict with the markers in the file.
           break;
       }
     }
 
-    stage->setEnabled(unstaged > 0);
-    unstage->setEnabled(staged > 0);
+    QAction *stage = addAction(tr("Stage"), [status, unstaged] {
+      git::Index(status).setStaged(unstaged, true);
+    });
+    stage->setObjectName("StageAction");
+    stage->setEnabled(!unstaged.isEmpty());
+
+    QAction *unstage = addAction(tr("Unstage"), [status, staged] {
+      git::Index(status).setStaged(staged, false);
+    });
+    unstage->setObjectName("UnstageAction");
+    unstage->setEnabled(!staged.isEmpty());
 
     addSeparator();
   }
 
-  // Take one side of the conflicts. The file lists of the details give no
-  // index: use the one of the status.
-  git::Index conflictIndex = index.isValid() ? index : diff.index();
+  // Take one side of the conflicts.
   QStringList conflicted;
-  if (conflictIndex.isValid()) {
+  if (status.isValid()) {
     for (const QString &file : files) {
-      if (conflictIndex.isStaged(file) == git::Index::Conflicted)
+      if (status.isStaged(file) == git::Index::Conflicted)
         conflicted.append(file);
     }
   }
@@ -358,7 +384,7 @@ void FileContextMenu::handleUncommittedChanges(const git::Index &index,
   }
 
   // Stash
-  QStringList stashable = stashableFiles(repo, diff, files);
+  QStringList stashable = stashableFiles(repo, diff, changed);
   QAction *stash = addAction(
       tr("Stash"), [view, stashable] { view->promptToStash(stashable); });
   stash->setObjectName("StashAction");
@@ -531,7 +557,7 @@ void FileContextMenu::handleCommits(const QList<git::Commit> &commits,
   checkoutTo->setEnabled(!isBare && blob.isValid());
   checkoutTo->setToolTip(!isBare ? ""
                                  : tr("Unable to checkout bare repositories"));
-  open->setEnabled(!isBare && blob.isValid());
+  open->setEnabled(!isBare && blob.isValid() && files.size() == 1);
   open->setToolTip(!isBare ? ""
                            : tr("Unable to open files from bare repository"));
   // openWith->setEnabled(!isBare && blob.isValid());
@@ -618,7 +644,9 @@ FileContextMenu::addExternalToolsAction(const QList<ExternalTool *> &tools) {
     }
   });
 
-  // Disable if any tools are invalid.
+  // Disable for several files, or if any tools are invalid.
+  if (mFiles.size() > 1)
+    action->setEnabled(false);
   for (ExternalTool *tool : tools) {
     if (!tool->isValid()) {
       action->setEnabled(false);

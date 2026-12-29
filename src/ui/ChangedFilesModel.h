@@ -19,6 +19,7 @@ class ChangedFilesModel : public QAbstractListModel {
   Q_OBJECT
 
   Q_PROPERTY(int fileCount READ fileCount NOTIFY fileCountChanged)
+  Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
 
 public:
   enum Filter { All, Staged, Unstaged };
@@ -31,7 +32,8 @@ public:
     StageStateRole,
     DepthRole,
     IsDirRole,
-    ExpandedRole
+    ExpandedRole,
+    SelectedRole
   };
 
   ChangedFilesModel(Filter filter, QObject *parent = nullptr);
@@ -54,6 +56,18 @@ public:
 
   void toggle(int row);
 
+  // The files that are selected to act on them together. A directory is
+  // selected when all of its files are.
+  int selectedCount() const { return mSelected.size(); }
+  bool isSelected(int row) const;
+  QStringList selectedFiles() const;
+  // Select the files at or below the row too, or no longer if they are.
+  void toggleSelection(int row);
+  // Select the files from the row that was toggled last to this one, and keep
+  // the ones that are selected if 'add'.
+  void extendSelection(int row, bool add);
+  void clearSelection();
+
   int rowCount(const QModelIndex &parent = QModelIndex()) const override;
   QVariant data(const QModelIndex &index,
                 int role = Qt::DisplayRole) const override;
@@ -61,6 +75,7 @@ public:
 
 signals:
   void fileCountChanged();
+  void selectionChanged();
 
 private:
   struct Item {
@@ -75,6 +90,7 @@ private:
 
   void rebuild();
   bool accepts(int index) const;
+  void updateSelection();
 
   Filter mFilter;
   git::Diff mDiff;
@@ -83,6 +99,14 @@ private:
   QSet<QString> mCollapsed;
   QList<Item> mItems;
   int mFileCount = 0;
+
+  // All listed files, also the ones in collapsed directories.
+  QStringList mPaths;
+  QSet<QString> mSelected;
+  // The directories with files that aren't selected.
+  QSet<QString> mUnselectedDirs;
+  // The path of the row that was toggled last.
+  QString mAnchor;
 };
 
 #endif
