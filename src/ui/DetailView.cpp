@@ -68,8 +68,7 @@ QString reflow(const QString &text) {
     const QString &line = lines.at(i);
     if (i > 0) {
       const QString &previous = lines.at(i - 1);
-      bool join = !previous.trimmed().isEmpty() &&
-                  !line.trimmed().isEmpty() &&
+      bool join = !previous.trimmed().isEmpty() && !line.trimmed().isEmpty() &&
                   !previous.at(0).isSpace() &&
                   !kSeparate.match(line).hasMatch();
       result += join ? QChar(' ') : QChar('\n');
@@ -132,10 +131,9 @@ DetailView::DetailView(const git::Repository &repo, RepoView *view)
           &FindController::refresh);
 
   mTemplates = new CommitTemplates(this);
-  connect(mTemplates, &CommitTemplates::templateChanged, this,
-          [this](const QString &text) {
-            applyTemplate(text, stagedFileNames());
-          });
+  connect(
+      mTemplates, &CommitTemplates::templateChanged, this,
+      [this](const QString &text) { applyTemplate(text, stagedFileNames()); });
 
   connect(&mDescription, &QFutureWatcher<QString>::finished, this, [this] {
     QString result = mDescription.result();
@@ -195,9 +193,7 @@ QAbstractItemModel *DetailView::files() const { return mFiles; }
 
 QAbstractItemModel *DetailView::stagedFiles() const { return mStagedFiles; }
 
-QAbstractItemModel *DetailView::unstagedFiles() const {
-  return mUnstagedFiles;
-}
+QAbstractItemModel *DetailView::unstagedFiles() const { return mUnstagedFiles; }
 
 QAbstractItemModel *DetailView::tree() const { return mTree; }
 
@@ -230,7 +226,9 @@ bool DetailView::listMode() const {
 }
 
 bool DetailView::hideUntracked() const {
-  return Settings::instance()->value(Setting::Id::HideUntracked, false).toBool();
+  return Settings::instance()
+      ->value(Setting::Id::HideUntracked, false)
+      .toBool();
 }
 
 ChangedFilesModel *DetailView::model(int list) const {
@@ -245,12 +243,7 @@ ChangedFilesModel *DetailView::model(int list) const {
 }
 
 void DetailView::commit(bool force) {
-  // Check for a merge head.
-  git::AnnotatedCommit upstream;
-  if (git::Reference mergeHead = mRepo.lookupRef("MERGE_HEAD"))
-    upstream = mergeHead.annotatedCommit();
-
-  if (mView->commit(mMessage, upstream, nullptr, force)) {
+  if (mView->commit(mMessage, nullptr, force)) {
     mCommitted = mDiff;
     mPopulate = true;
     setCommitMessage(QString());
@@ -488,8 +481,8 @@ void DetailView::setCommits(const QList<git::Commit> &commits) {
   mCommitterEmail = committer.email();
   mSameCommitter =
       author.name() == committer.name() && author.email() == committer.email();
-  mDate = QLocale().toString(committer.date().toLocalTime(),
-                             QLocale::LongFormat);
+  mDate =
+      QLocale().toString(committer.date().toLocalTime(), QLocale::LongFormat);
   mShortId = commit.shortId();
   mId = commit.id().toString();
   mSignature = commit.signatureKind();
@@ -788,7 +781,8 @@ bool DetailView::showContent(const QString &path) {
 }
 
 void DetailView::stageFiles(int list, int row, bool staged) {
-  QStringList files = (row < 0) ? model(list)->allFiles() : model(list)->files(row);
+  QStringList files =
+      (row < 0) ? model(list)->allFiles() : model(list)->files(row);
   if (files.isEmpty() || !mDiff.isValid())
     return;
 
@@ -848,9 +842,8 @@ void DetailView::showOptionsMenu(qreal x, qreal y) {
     Settings *settings = Settings::instance();
 
     QMenu menu;
-    QAction *list = menu.addAction(tr("Show as List"), [this](bool checked) {
-      setListMode(checked);
-    });
+    QAction *list = menu.addAction(
+        tr("Show as List"), [this](bool checked) { setListMode(checked); });
     list->setCheckable(true);
     list->setChecked(listMode());
 

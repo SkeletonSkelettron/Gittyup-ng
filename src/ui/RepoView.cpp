@@ -1600,9 +1600,9 @@ void RepoView::merge(MergeFlags flags, const git::AnnotatedCommit &upstream,
       mergeAbort(parent);
     });
     connect(dialog, &QDialog::accepted, this,
-            [this, dialog, upstream, parent, suspended, callback] {
+            [this, dialog, parent, suspended, callback] {
               resumeLogTimer(suspended);
-              if (commit(dialog->message(), upstream, parent) && callback)
+              if (commit(dialog->message(), parent) && callback)
                 callback();
             });
 
@@ -1611,7 +1611,7 @@ void RepoView::merge(MergeFlags flags, const git::AnnotatedCommit &upstream,
   }
 
   // Automatically commit with the default message.
-  if (commit(msg, upstream, parent) && callback)
+  if (commit(msg, parent) && callback)
     callback();
 }
 
@@ -1825,9 +1825,8 @@ void RepoView::revert(const git::Commit &commit) {
     owner = selected.name();
 
   QString name = head.isLocalBranch() ? head.name() : QString("HEAD");
-  QString where = head.isLocalBranch()
-                      ? tr("the current branch %1").arg(name)
-                      : tr("the detached HEAD");
+  QString where = head.isLocalBranch() ? tr("the current branch %1").arg(name)
+                                       : tr("the detached HEAD");
   QString id = QString("%1 \"%2\"").arg(commit.shortId(), commit.summary());
 
   ConfirmDialog *dialog = new ConfirmDialog(this);
@@ -1887,8 +1886,7 @@ void RepoView::revertOnHead(const git::Commit &commit) {
     connect(dialog, &QDialog::accepted, this,
             [this, dialog, parent, suspended, committer] {
               resumeLogTimer(suspended);
-              this->commit(committer, committer, dialog->message(),
-                           git::AnnotatedCommit(), parent);
+              this->commit(committer, committer, dialog->message(), parent);
             });
 
     dialog->open();
@@ -1896,7 +1894,7 @@ void RepoView::revertOnHead(const git::Commit &commit) {
   }
 
   // Automatically commit with the default message.
-  this->commit(committer, committer, msg, git::AnnotatedCommit(), parent);
+  this->commit(committer, committer, msg, parent);
 }
 
 void RepoView::cherryPick(const git::Commit &commit) {
@@ -1937,7 +1935,7 @@ void RepoView::cherryPick(const git::Commit &commit) {
             [this, dialog, parent, suspended, commit, committer] {
               resumeLogTimer(suspended);
               this->commit(commit.author(), committer, dialog->message(),
-                           git::AnnotatedCommit(), parent);
+                           parent);
             });
 
     dialog->open();
@@ -1945,7 +1943,7 @@ void RepoView::cherryPick(const git::Commit &commit) {
   }
 
   // Automatically commit with the default message.
-  this->commit(commit.author(), committer, msg, git::AnnotatedCommit(), parent);
+  this->commit(commit.author(), committer, msg, parent);
 }
 
 void RepoView::promptToForcePush(const git::Remote &remote,
@@ -2168,17 +2166,14 @@ void RepoView::push(const git::Remote &rmt, const git::Reference &src,
       QtConcurrent::run(push, remote, mCallbacks, ref, dst, force, tags));
 }
 
-bool RepoView::commit(const QString &message,
-                      const git::AnnotatedCommit &upstream, LogEntry *parent,
-                      bool force) {
+bool RepoView::commit(const QString &message, LogEntry *parent, bool force) {
   git::Signature signature = mRepo.defaultSignature();
-  return commit(signature, signature, message, upstream, parent, force);
+  return commit(signature, signature, message, parent, force);
 }
 
 bool RepoView::commit(const git::Signature &author,
                       const git::Signature &commiter, const QString &message,
-                      const git::AnnotatedCommit &upstream, LogEntry *parent,
-                      bool force) {
+                      LogEntry *parent, bool force) {
   // Check for detached head.
   git::Reference head = mRepo.head();
   if (!force && head.isValid() && !head.isLocalBranch()) {
@@ -2195,8 +2190,8 @@ bool RepoView::commit(const git::Signature &author,
     dialog->setAcceptText(tr("Commit"));
 
     connect(dialog, &QDialog::accepted, this,
-            [this, message, upstream, parent] {
-              this->commit(message, upstream, parent, true);
+            [this, author, commiter, message, parent] {
+              this->commit(author, commiter, message, parent, true);
             });
 
     dialog->open();
@@ -2207,7 +2202,7 @@ bool RepoView::commit(const git::Signature &author,
   LogEntry *entry = addLogEntry(text, tr("Commit"), parent);
 
   // Like git, only commit changes, unless it's a merge.
-  if (!upstream.isValid() && mRepo.state() == GIT_REPOSITORY_STATE_NONE) {
+  if (mRepo.state() == GIT_REPOSITORY_STATE_NONE) {
     git::Commit target = head.isValid() ? head.target() : git::Commit();
     git::Tree tree = mRepo.index().writeTree();
     if (target.isValid() && tree.isValid() && tree == target.tree()) {
@@ -2222,11 +2217,10 @@ bool RepoView::commit(const git::Signature &author,
   }
 
   // Undoing a commit keeps its changes in the index.
-  if (!parent && !upstream.isValid() &&
-      mRepo.state() == GIT_REPOSITORY_STATE_NONE)
+  if (!parent && mRepo.state() == GIT_REPOSITORY_STATE_NONE)
     mUndo->setMode(UndoHistory::Soft);
 
-  git::Commit commit = mRepo.commit(author, commiter, message, upstream);
+  git::Commit commit = mRepo.commit(author, message);
 
   if (!commit.isValid()) {
     error(entry, tr("commit"));

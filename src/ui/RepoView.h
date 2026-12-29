@@ -58,8 +58,8 @@ class Result;
 class RepoView : public QWidget {
   Q_OBJECT
 
-  Q_PROPERTY(QString pathspec READ pathspec WRITE setPathspec NOTIFY
-                 pathspecChanged)
+  Q_PROPERTY(
+      QString pathspec READ pathspec WRITE setPathspec NOTIFY pathspecChanged)
   Q_PROPERTY(QAbstractItemModel *pathModel READ pathModel CONSTANT)
   Q_PROPERTY(bool maximized READ detailsMaximized NOTIFY maximizedChanged)
   // A writing operation runs, see runBusy().
@@ -274,15 +274,13 @@ public:
 
   // commit
   bool commit(const git::Signature &author, const git::Signature &commiter,
-              const QString &message,
-              const git::AnnotatedCommit &upstream = git::AnnotatedCommit(),
-              LogEntry *parent = nullptr, bool force = false);
+              const QString &message, LogEntry *parent = nullptr,
+              bool force = false);
   // Whether user.name and user.email are set, which commits record. When
   // they aren't, 'entry' gets an error that says where to set them.
   bool checkIdentity(LogEntry *entry);
-  bool commit(const QString &message,
-              const git::AnnotatedCommit &upstream = git::AnnotatedCommit(),
-              LogEntry *parent = nullptr, bool force = false);
+  bool commit(const QString &message, LogEntry *parent = nullptr,
+              bool force = false);
   void amendCommit();
 
   // checkout

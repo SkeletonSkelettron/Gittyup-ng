@@ -58,4 +58,13 @@ QString Signature::initials(const QString &name) {
   return initials.join(QString());
 }
 
+QString gitDate(const QDateTime &date) {
+  int offset = date.offsetFromUtc() / 60;
+  return QString("%1 %2%3%4")
+      .arg(date.toSecsSinceEpoch())
+      .arg(offset < 0 ? '-' : '+')
+      .arg(qAbs(offset) / 60, 2, 10, QChar('0'))
+      .arg(qAbs(offset) % 60, 2, 10, QChar('0'));
+}
+
 } // namespace git

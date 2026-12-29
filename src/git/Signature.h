@@ -49,6 +49,9 @@ private:
   friend class Tag;
 };
 
+// A date like git reads it: the seconds and the offset from UTC.
+QString gitDate(const QDateTime &date);
+
 } // namespace git
 
 #endif

@@ -126,7 +126,7 @@ void TestSigning::missingKey() {
 
   // The commit fails and says why.
   QVERIFY(!commit("b.txt").isValid());
-  QVERIFY(git::Repository::lastError().contains("ssh-keygen"));
+  QVERIFY(git::Repository::lastError().contains("missing.pub"));
   QCOMPARE(mRepo->head().target().id(), head.id());
 
   // Without signing it works again.

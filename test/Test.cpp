@@ -147,7 +147,7 @@ QString extractRepository(const QString &filename) {
 
 git::Commit commit(git::Repository repo, const QString &message) {
   git::Signature signature = repo.defaultSignature();
-  return repo.commit(signature, signature, message);
+  return repo.commit(signature, message);
 }
 
 void initRepo(git::Repository &repo) {

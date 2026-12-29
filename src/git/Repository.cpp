@@ -355,8 +355,8 @@ QString Repository::message() const {
 QPair<QString, QString> Repository::conflictSides() const {
   // A rebase checks out the commit that it rebases onto and replays the
   // commits of its branch onto it. libgit2 writes the name of the commit too.
-  for (const QString &name : {QStringLiteral("rebase-merge"),
-                              QStringLiteral("rebase-apply")}) {
+  for (const QString &name :
+       {QStringLiteral("rebase-merge"), QStringLiteral("rebase-apply")}) {
     QDir rebase(dir().filePath(name));
     if (!rebase.exists())
       continue;
@@ -383,8 +383,8 @@ QPair<QString, QString> Repository::conflictSides() const {
 
   // A picked or reverted commit, by its id: the current branch may point to
   // the reverted one.
-  for (const QString &name : {QStringLiteral("CHERRY_PICK_HEAD"),
-                              QStringLiteral("REVERT_HEAD")}) {
+  for (const QString &name :
+       {QStringLiteral("CHERRY_PICK_HEAD"), QStringLiteral("REVERT_HEAD")}) {
     if (Reference picked = lookupRef(name))
       return {current, picked.targetId().toString().left(7)};
   }
@@ -847,58 +847,34 @@ bool Repository::amend(const git::Commit &commitToAmend,
   return commitToAmend.amend(author, committer, commitMessage);
 }
 
-Commit Repository::commit(const Signature &author, const Signature &committer,
-                          const QString &message,
-                          const AnnotatedCommit &mergeHead) {
-  if (!author.isValid() || !committer.isValid())
-    return Commit();
+Commit Repository::commit(const Signature &author, const QString &message) {
+  int current = state();
+  QStringList args = {"commit", "-q", "--allow-empty", "--cleanup=verbatim",
+                      "--no-verify"};
 
-  // Write the index tree.
-  Index idx = index();
-  if (!idx.isValid())
-    return Commit();
-
-  Tree tree = idx.writeTree();
-  if (!tree.isValid())
-    return Commit();
-
-  // Lookup the parent commit.
-  QVector<git_commit *> parents;
-  if (Reference ref = head()) {
-    if (Commit commit = ref.target())
-      parents.append(commit);
+  // Without an author git takes the one of the configuration.
+  if (author.isValid()) {
+    args.append(QString("--author=%1 <%2>").arg(author.name(), author.email()));
+    args.append("--date=" + gitDate(author.date()));
   }
 
-  // Add merge head.
-  if (mergeHead.isValid())
-    parents.append(mergeHead.commit());
+  args.append("-F");
+  args.append("-");
+  git::Cli cli(workdir().path());
+  RunResult result = cli.run(args, message.toUtf8());
 
-  // Create the commit, signed when the configuration asks for it.
-  git_oid id;
-  QByteArray raw = message.toUtf8();
-  if (Signing::createCommit(&id, d->repo, "HEAD", author, committer,
-                            raw.constData(), tree, parents.size(),
-                            (const git_commit **)parents.data()))
+  if (result.exitCode != 0) {
+    setError(GIT_ERROR_OBJECT, QString::fromUtf8(result.errors).trimmed());
     return Commit();
-
-  // Cleanup merge state.
-  switch (state()) {
-    case GIT_REPOSITORY_STATE_NONE:
-    case GIT_REPOSITORY_STATE_MERGE:
-    case GIT_REPOSITORY_STATE_REVERT:
-    case GIT_REPOSITORY_STATE_CHERRYPICK:
-      cleanupState();
-      break;
-
-    default:
-      // no-op
-      break;
+  }
+  if (state() != current) {
+    Patch::clearConflictResolutions(d->repo);
+    emit d->notifier->stateChanged();
   }
 
-  git_commit *commit = nullptr;
-  git_commit_lookup(&commit, d->repo, &id);
-  emit d->notifier->referenceUpdated(head());
-  return Commit(commit);
+  Reference ref = head();
+  emit d->notifier->referenceUpdated(ref);
+  return ref.target();
 }
 
 QList<Commit> Repository::starredCommits() const {

@@ -162,9 +162,7 @@ public:
   RevWalk walker(int sort = GIT_SORT_NONE) const;
   Commit lookupCommit(const QString &prefix) const;
   Commit lookupCommit(const Id &id) const;
-  Commit commit(const Signature &author, const Signature &commiter,
-                const QString &message,
-                const AnnotatedCommit &mergeHead = AnnotatedCommit());
+  Commit commit(const Signature &author, const QString &message);
 
   bool amend(const Commit &commitToAmend, const Signature &author,
              const Signature &committer, const QString &commitMessage);

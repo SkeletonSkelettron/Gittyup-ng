@@ -35,15 +35,6 @@
 namespace git {
 
 namespace {
-// A date like git reads it: the seconds and the offset from UTC.
-QString gitDate(const QDateTime &date) {
-  int offset = date.offsetFromUtc() / 60;
-  return QString("%1 %2%3%4")
-      .arg(date.toSecsSinceEpoch())
-      .arg(offset < 0 ? '-' : '+')
-      .arg(qAbs(offset) / 60, 2, 10, QChar('0'))
-      .arg(qAbs(offset) % 60, 2, 10, QChar('0'));
-}
 
 QString sEmojiFile;
 QMap<QString, QString> sEmojiCache;
