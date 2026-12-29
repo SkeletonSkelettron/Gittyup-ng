@@ -1,3 +1,25 @@
+### v0.1.6 - 2026-12-30
+
+#### Added
+
+* The settings of the application and of a repository have a search, also with Ctrl+F. It shows the settings of all the sections that match, to change them right there, and counts them for each section
+* A click with Ctrl or Shift selects several files in the file lists of the details, and the menu of a selected file is for all of them. Stage and Unstage are in the menu too
+* Stash in the menu of a file or a folder stashes only the chosen files
+
+#### Changed
+
+* A stash takes the untracked files too. A check box in the general settings turns that off
+* The author of a commit is always the user of user.name and user.email. The commit panel shows it, but a click on it doesn't set another author for the next commits anymore
+* Nothing is committed without a user name and email, and the log links to the settings where they're set. Before, a commit got a name and an email made up from the user and the computer
+* Commits are made with git, and the log shows the reason of git when one fails
+* The icon has an NG badge instead of the star
+
+#### Fixed
+
+* The diff of a stash shows its untracked files
+* A cherry-pick on a detached HEAD keeps the author of the commit
+* The LFS page of the settings doesn't run git-lfs in a repository without LFS, and runs it once instead of for each setting
+
 ### v0.1.5 - 2026-12-09
 
 #### Added
