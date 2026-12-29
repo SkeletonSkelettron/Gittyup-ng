@@ -20,6 +20,8 @@
 * A cherry-pick on a detached HEAD keeps the author of the commit
 * The LFS page of the settings doesn't run git-lfs in a repository without LFS, and runs it once instead of for each setting
 
+----
+
 ### v0.1.5 - 2026-12-09
 
 #### Added
