@@ -11,5 +11,8 @@ return {
   },
   history = {
     limit = 1000
+  },
+  stash = {
+    untracked = true
   }
 }

@@ -188,7 +188,10 @@ public:
   // stash
   Reference stashRef() const;
   QList<Commit> stashes() const;
-  Commit stash(const QString &message = QString());
+  // git leaves the untracked files in the working directory by default. Only
+  // 'files' are stashed if there are any.
+  Commit stash(const QString &message = QString(), bool untracked = false,
+               const QStringList &files = QStringList());
   bool applyStash(int index = 0);
   bool dropStash(int index = 0);
   bool popStash(int index = 0);

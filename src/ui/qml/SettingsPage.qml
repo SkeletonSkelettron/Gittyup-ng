@@ -154,6 +154,20 @@ PreferencesPage {
             }
 
             SettingSection {
+                title: qsTr("Stash")
+
+                SettingRow {
+                    label: qsTr("New files")
+                    hint: qsTr("Turned off, they stay in the folder like with git stash")
+
+                    SettingCheck {
+                        setting: "StashUntracked"
+                        text: qsTr("Stash untracked files too")
+                    }
+                }
+            }
+
+            SettingSection {
                 title: qsTr("History")
 
                 SettingRow {

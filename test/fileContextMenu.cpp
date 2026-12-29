@@ -4,6 +4,7 @@
 #include "ui/MainWindow.h"
 #include "ui/RepoView.h"
 #include "ui/IgnoreDialog.h"
+#include "git/Diff.h"
 #include "git/Reference.h"
 
 #include "dialogs/ConfirmDialog.h"
@@ -47,6 +48,7 @@ private slots:
   void testIgnoreFolder();
   void testRemoveUntrackedFolder();
   void testCheckoutKeepsLocalFiles();
+  void testStashFile();
 };
 
 using namespace git;
@@ -695,6 +697,47 @@ void TestFileContextMenu::testCheckoutKeepsLocalFiles() {
   QCOMPARE(read("changed.txt"), QByteArray("old\n"));
   QCOMPARE(runGit({"status", "--porcelain", "--", "changed.txt"}),
            QString("M changed.txt"));
+}
+
+// Stash takes the chosen files and the changed ones of the chosen folders, also
+// untracked ones. The others stay.
+void TestFileContextMenu::testStashFile() {
+  INIT_REPO("TestRepository.zip");
+
+  QDir dir = repo.workdir();
+  auto write = [&dir](const QString &name, const QByteArray &content) {
+    QFile file(dir.filePath(name));
+    return file.open(QFile::WriteOnly) && file.write(content) >= 0;
+  };
+  auto read = [&dir](const QString &name) {
+    QFile file(dir.filePath(name));
+    return file.open(QFile::ReadOnly) ? file.readAll() : QByteArray();
+  };
+
+  QVERIFY(write("file.txt", "changed\n"));
+  QVERIFY(write("file2.txt", "changed\n"));
+  QVERIFY(write("folder1/file.txt", "changed\n"));
+  QVERIFY(write("folder1/new.txt", "new\n"));
+  Test::refresh(repoView);
+
+  FileContextMenu m(repoView, {"file.txt", "folder1"}, repo.index());
+  QAction *action = m.findChild<QAction *>("StashAction");
+  QVERIFY(action);
+  QVERIFY(action->isEnabled());
+  action->trigger();
+
+  QCOMPARE(repo.stashes().size(), 1);
+  QCOMPARE(repo.stashes().first().diff().count(), 3);
+  QCOMPARE(read("file.txt"), QByteArray("File.txt\n"));
+  QCOMPARE(read("folder1/file.txt"), QByteArray("file in folder1\n"));
+  QVERIFY(!dir.exists("folder1/new.txt"));
+  QCOMPARE(read("file2.txt"), QByteArray("changed\n"));
+
+  // Files without changes can't be stashed.
+  FileContextMenu unchanged(repoView, {"folder1/file2.txt"}, repo.index());
+  action = unchanged.findChild<QAction *>("StashAction");
+  QVERIFY(action);
+  QVERIFY(!action->isEnabled());
 }
 
 TEST_MAIN(TestFileContextMenu)

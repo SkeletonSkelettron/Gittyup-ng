@@ -8,7 +8,9 @@
 //
 
 #include "Test.h"
+#include "git/Cli.h"
 #include "git/Commit.h"
+#include "git/Diff.h"
 #include "git/Index.h"
 #include "log/LogEntry.h"
 #include "ui/MainWindow.h"
@@ -35,6 +37,8 @@ private slots:
   void pop();
   void dropMissing();
   void dropLast();
+  void stashUntracked();
+  void stashFiles();
   void viewReportsOnce();
   void cleanupTestCase();
 
@@ -156,6 +160,82 @@ void TestStashes::dropLast() {
   QVERIFY(mRepo->dropStash(0));
   QVERIFY(mRepo->stashes().isEmpty());
   QVERIFY(!mRepo->stashRef().isValid());
+}
+
+// Untracked files stay in the working directory unless they are asked for. The
+// diff of the stash shows them then.
+void TestStashes::stashUntracked() {
+  QByteArray before = read("a.txt");
+  write("a.txt", "a with a new file\n");
+  write("new.txt", "new\n");
+
+  git::Commit stash = mRepo->stash();
+  QVERIFY(stash.isValid());
+  QCOMPARE(read("a.txt"), before);
+  QCOMPARE(read("new.txt"), QByteArray("new\n"));
+  QCOMPARE(stash.diff().count(), 1);
+  QVERIFY(mRepo->popStash());
+
+  stash = mRepo->stash(QString(), true);
+  QVERIFY(stash.isValid());
+  QCOMPARE(read("a.txt"), before);
+  QVERIFY(!mRepo->workdir().exists("new.txt"));
+
+  git::Diff diff = stash.diff();
+  QCOMPARE(diff.count(), 2);
+  int index = diff.indexOf("new.txt");
+  QVERIFY(index >= 0);
+  QCOMPARE(diff.status(index), GIT_DELTA_ADDED);
+
+  QVERIFY(mRepo->popStash());
+  QCOMPARE(read("a.txt"), QByteArray("a with a new file\n"));
+  QCOMPARE(read("new.txt"), QByteArray("new\n"));
+
+  resetHard();
+
+  // Only an untracked file.
+  QVERIFY(mRepo->stash(QString(), true).isValid());
+  QVERIFY(!mRepo->workdir().exists("new.txt"));
+  QVERIFY(mRepo->dropStash());
+  QVERIFY(mRepo->stashes().isEmpty());
+}
+
+// Only the chosen files are stashed. What is staged in others isn't, and stays
+// staged.
+void TestStashes::stashFiles() {
+  QByteArray before = read("a.txt");
+  write("a.txt", "a chosen\n");
+  write("b.txt", "b staged\n");
+  write("new.txt", "new\n");
+  write("other.txt", "other\n");
+  mRepo->index().read();
+  mRepo->index().setStaged({"a.txt", "b.txt"}, true);
+
+  git::Commit stash = mRepo->stash(QString(), true, {"a.txt", "new.txt"});
+  QVERIFY(stash.isValid());
+
+  git::Diff diff = stash.diff();
+  QCOMPARE(diff.count(), 2);
+  QVERIFY(diff.indexOf("a.txt") >= 0);
+  QVERIFY(diff.indexOf("new.txt") >= 0);
+
+  QCOMPARE(read("a.txt"), before);
+  QVERIFY(!mRepo->workdir().exists("new.txt"));
+  QCOMPARE(read("b.txt"), QByteArray("b staged\n"));
+  QCOMPARE(read("other.txt"), QByteArray("other\n"));
+
+  git::Cli cli(mRepo->workdir().path());
+  QByteArray staged = cli.run({"diff", "--cached", "--name-only"}).output;
+  QCOMPARE(staged.trimmed(), QByteArray("b.txt"));
+
+  QVERIFY(mRepo->popStash());
+  QCOMPARE(read("a.txt"), QByteArray("a chosen\n"));
+  QCOMPARE(read("b.txt"), QByteArray("b staged\n"));
+  QCOMPARE(read("new.txt"), QByteArray("new\n"));
+
+  resetHard();
+  QVERIFY(mRepo->workdir().remove("new.txt"));
+  QVERIFY(mRepo->workdir().remove("other.txt"));
 }
 
 // The view shows a stash that can't be made, and a pop with a conflict, as

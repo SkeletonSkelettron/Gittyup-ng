@@ -701,7 +701,6 @@ bool RepoView::isWorkingDirectoryDirty() const {
   if (!status.isValid())
     return false;
 
-  // FIXME: Add option to stash untracked files?
   int count = status.count();
   for (int i = 0; i < count; ++i) {
     if (status.status(i) != GIT_DELTA_UNTRACKED)
@@ -709,6 +708,16 @@ bool RepoView::isWorkingDirectoryDirty() const {
   }
 
   return false;
+}
+
+bool RepoView::canStash() const {
+  if (isWorkingDirectoryDirty())
+    return true;
+
+  // Only untracked files are left in the status.
+  git::Diff status = mCommits->status();
+  return status.isValid() && status.count() > 0 &&
+         Settings::instance()->value(Setting::Id::StashUntracked).toBool();
 }
 
 git::Reference RepoView::reference() const { return mRefs->currentReference(); }
@@ -2525,10 +2534,10 @@ void RepoView::promptToRenameBranch(const git::Branch &branch) {
   dialog->open();
 }
 
-void RepoView::promptToStash() {
+void RepoView::promptToStash(const QStringList &files) {
   // Prompt to edit stash commit message.
   if (!Settings::instance()->prompt(Prompt::Kind::Stash)) {
-    stash();
+    stash(QString(), files);
     return;
   }
 
@@ -2539,20 +2548,29 @@ void RepoView::promptToStash() {
   QString ref = head.isBranch() ? head.name() : tr("(no branch)");
   QString msg = tr("WIP on %1: %2 %3").arg(ref, id, commit.summary());
   CommitDialog *dialog = new CommitDialog(msg, Prompt::Kind::Stash, this);
-  connect(dialog, &QDialog::accepted, this, [this, msg, dialog] {
+  connect(dialog, &QDialog::accepted, this, [this, msg, dialog, files] {
     QString userMsg = dialog->message();
-    stash(msg != userMsg ? userMsg : QString());
+    stash(msg != userMsg ? userMsg : QString(), files);
   });
 
   dialog->open();
 }
 
-void RepoView::stash(const QString &message) {
+void RepoView::stash(const QString &message, const QStringList &files) {
   QString text = tr("<i>working directory</i>");
+  if (!files.isEmpty())
+    text = (files.size() == 1) ? files.first().toHtmlEscaped()
+                               : tr("%1 files").arg(files.size());
   LogEntry *entry = addLogEntry(text, tr("Stash"));
 
+  // The setting is about files that weren't chosen.
+  bool untracked =
+      !files.isEmpty() ||
+      Settings::instance()->value(Setting::Id::StashUntracked).toBool();
+
   git::Commit commit;
-  if (!runBusy([&] { commit = mRepo.stash(message); }) || !commit.isValid())
+  if (!runBusy([&] { commit = mRepo.stash(message, untracked, files); }) ||
+      !commit.isValid())
     return;
 
   entry->setText(msg(commit));

@@ -39,6 +39,18 @@ namespace {
 QString sEmojiFile;
 QMap<QString, QString> sEmojiCache;
 
+// The commit in which git stash keeps the untracked files. It's the third
+// parent of the stash, and has no parents itself.
+Commit untrackedFiles(const QList<Commit> &parents) {
+  if (parents.size() != 3)
+    return Commit();
+
+  Commit commit = parents.last();
+  bool untracked = commit.summary().startsWith("untracked files on ") &&
+                   commit.parents().isEmpty();
+  return untracked ? commit : Commit();
+}
+
 } // namespace
 
 Commit::Commit() : Object() {}
@@ -126,12 +138,15 @@ Signature Commit::committer() const {
 Diff Commit::diff(const git::Commit &commit, int contextLines,
                   bool ignoreWhitespace) const {
   Tree old;
+  Tree untracked;
   if (commit.isValid()) {
     old = commit.tree();
   } else {
     QList<Commit> parents = this->parents();
     if (!parents.isEmpty())
       old = parents.first().tree();
+    if (Commit files = untrackedFiles(parents))
+      untracked = files.tree();
   }
 
   git_repository *repo = git_object_owner(d.data());
@@ -161,6 +176,15 @@ Diff Commit::diff(const git::Commit &commit, int contextLines,
 
   git_diff *diff = nullptr;
   git_diff_tree_to_tree(&diff, repo, old, tree(), &opts);
+
+  // The tree of a stash doesn't have the untracked files.
+  if (diff && untracked.isValid()) {
+    git_diff *files = nullptr;
+    if (!git_diff_tree_to_tree(&files, repo, nullptr, untracked, &opts))
+      git_diff_merge(diff, files);
+    git_diff_free(files);
+  }
+
   return Diff(diff);
 }
 

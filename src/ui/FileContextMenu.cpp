@@ -27,6 +27,7 @@
 #include <QFileDialog>
 #include <QDesktopServices>
 #include <QFileInfo>
+#include <QSet>
 #include <qfileinfo.h>
 
 namespace {
@@ -80,6 +81,34 @@ void handlePath(const git::Repository &repo, const QString &path,
         break;
     }
   }
+}
+
+// The changed files of the status among 'files' and in the folders among them.
+QStringList stashableFiles(const git::Repository &repo, const git::Diff &diff,
+                           const QStringList &files) {
+  // git can't stash anything as long as there are conflicts.
+  QStringList result;
+  if (!diff.isStatusDiff() || diff.isConflicted())
+    return result;
+
+  QDir dir = repo.workdir();
+  QSet<QString> names(files.begin(), files.end());
+  for (int i = 0; i < diff.count(); ++i) {
+    QString name = diff.name(i);
+    bool chosen = names.contains(name);
+    for (const QString &file : files) {
+      if (chosen)
+        break;
+      chosen = name.startsWith(file + '/');
+    }
+
+    // Submodules and other repositories stay.
+    QFileInfo info(dir.filePath(name));
+    if (chosen && (info.isSymLink() || !info.isDir()))
+      result.append(name);
+  }
+
+  return result;
 }
 
 } // namespace
@@ -327,6 +356,13 @@ void FileContextMenu::handleUncommittedChanges(const git::Index &index,
 
     addSeparator();
   }
+
+  // Stash
+  QStringList stashable = stashableFiles(repo, diff, files);
+  QAction *stash = addAction(
+      tr("Stash"), [view, stashable] { view->promptToStash(stashable); });
+  stash->setObjectName("StashAction");
+  stash->setEnabled(!stashable.isEmpty());
 
   // Discard
   QStringList modified;

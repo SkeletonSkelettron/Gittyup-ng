@@ -112,6 +112,10 @@ MainWindow::MainWindow(const git::Repository &repo, QWidget *parent,
               updateWindowTitle();
             }
 
+            // Whether untracked files can be stashed is a setting.
+            mMenuBar->updateStash();
+            mToolBar->updateStash();
+
             if (refresh) {
               for (int i = 0; i < count(); ++i)
                 view(i)->refresh();

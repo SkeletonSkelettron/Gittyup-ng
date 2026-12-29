@@ -30,6 +30,7 @@ public:
     PushAfterEachCommit,
     UpdateSubmodulesAfterPullAndClone,
     PruneAfterFetch,
+    StashUntracked,
     CommitHistoryLimit,
     FontFamily,
     FontSize,

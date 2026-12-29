@@ -272,7 +272,7 @@ void ToolBar::updateUndo() {
 
 void ToolBar::updateStash() {
   RepoView *view = currentView();
-  mState.canStash = view && view->isWorkingDirectoryDirty();
+  mState.canStash = view && view->canStash();
   mState.canPop = view && view->repo().stashRef().isValid();
   emit stateChanged();
 }

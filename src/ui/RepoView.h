@@ -141,6 +141,9 @@ public:
 
   // workdir
   bool isWorkingDirectoryDirty() const;
+  // Whether there is something to stash. Untracked files count when the
+  // settings say to stash them.
+  bool canStash() const;
 
   // Whether a status check and/or walker/row rebuild is currently in
   // flight for the commit list.
@@ -303,8 +306,10 @@ public:
   void promptToRenameBranch(const git::Branch &branch);
 
   // stash
-  void promptToStash();
-  void stash(const QString &message = QString());
+  // Only 'files' are stashed if there are any, also untracked ones.
+  void promptToStash(const QStringList &files = QStringList());
+  void stash(const QString &message = QString(),
+             const QStringList &files = QStringList());
   void applyStash(int index = 0);
   void dropStash(int index = 0);
   void popStash(int index = 0);

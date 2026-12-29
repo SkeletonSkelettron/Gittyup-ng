@@ -47,6 +47,7 @@
 #include "git2/sys/repository.h"
 #include "git2/sys/errors.h"
 #include "git2/attr.h"
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -58,8 +59,10 @@
 #include <QSaveFile>
 #include <QSet>
 #include <QStandardPaths>
+#include <QTemporaryDir>
 #include <QVector>
 #include <algorithm>
+#include <memory>
 
 namespace git {
 
@@ -252,6 +255,25 @@ int blame_progress(const git_oid *suspect, void *payload) {
   return reinterpret_cast<Blame::Callbacks *>(payload)->progress() ? 0 : -1;
 }
 #endif
+
+// The input for --pathspec-from-file=- with --pathspec-file-nul.
+QByteArray pathspecs(const QStringList &files) {
+  QByteArray input;
+  for (const QString &file : files) {
+    input += file.toUtf8();
+    input += '\0';
+  }
+
+  return input;
+}
+
+// Unstages files, in the index that GIT_INDEX_FILE of 'envs' names if it's set.
+RunResult unstage(Cli &cli, const QStringList &files,
+                  const QMap<QString, QString> &envs = {}) {
+  return cli.run({"--literal-pathspecs", "-c", "core.splitindex=false", "reset",
+                  "-q", "--pathspec-from-file=-", "--pathspec-file-nul"},
+                 pathspecs(files), envs);
+}
 
 int insert_stash_id(size_t index, const char *message, const git_oid *id,
                     void *payload) {
@@ -1039,9 +1061,18 @@ QList<Commit> Repository::stashes() const {
   return commits;
 }
 
-Commit Repository::stash(const QString &message) {
+Commit Repository::stash(const QString &message, bool untracked,
+                         const QStringList &files) {
+  auto fail = [this](const QString &error) {
+    emit d->notifier->gitCommandFailed(tr("stash"), error);
+    return Commit();
+  };
+
   Id before = stashRef().target().id();
   QStringList args = {"stash", "push"};
+
+  if (untracked)
+    args.append("--include-untracked");
 
   if (!message.isEmpty()) {
     args.append("-m");
@@ -1049,22 +1080,74 @@ Commit Repository::stash(const QString &message) {
   }
 
   git::Cli cli(workdir().path());
+  QByteArray input;
+  QMap<QString, QString> envs;
+  std::unique_ptr<QTemporaryDir> copy;
 
-  RunResult result = cli.run(args);
+  if (!files.isEmpty()) {
+#ifdef Q_OS_WIN
+    // git gives the names to other git processes as arguments, which Windows
+    // limits to 32767 characters. It makes the stash then, but fails to take
+    // the changes out of the working directory.
+    qsizetype length = 0;
+    for (const QString &file : files)
+      length += file.size() + 3; // a space and quotes
+    if (length > 32000)
+      return fail(tr("Too many files to stash them alone. Stash fewer files, "
+                     "or all changes."));
+#endif
 
-  if (result.exitCode != 0) {
-    emit d->notifier->gitCommandFailed(tr("stash"),
-                                       QString::fromUtf8(result.errors));
-    return Commit();
+    // Only with files: git cleans up after a whole stash with a pathspec that
+    // isn't literal.
+    args.prepend("--literal-pathspecs");
+    args << "--pathspec-from-file=-"
+         << "--pathspec-file-nul";
+    input = pathspecs(files);
+
+    // git stashes what is staged in other files too. Give it a copy of the
+    // index in which they aren't staged.
+    RunResult staged =
+        cli.run({"diff", "--cached", "--name-only", "--no-renames", "-z"});
+    if (staged.exitCode != 0)
+      return fail(QString::fromUtf8(staged.errors));
+
+    QStringList others;
+    QSet<QString> chosen(files.begin(), files.end());
+    for (const QByteArray &name : staged.output.split('\0')) {
+      QString file = QString::fromUtf8(name);
+      if (!file.isEmpty() && !chosen.contains(file))
+        others.append(file);
+    }
+
+    if (!others.isEmpty()) {
+      copy = std::make_unique<QTemporaryDir>();
+      QString index = copy->filePath("index");
+      if (!copy->isValid() || !QFile::copy(dir().filePath("index"), index))
+        return fail(tr("The index can't be copied."));
+
+      envs.insert("GIT_INDEX_FILE", index);
+      RunResult reset = unstage(cli, others, envs);
+      if (reset.exitCode != 0)
+        return fail(QString::fromUtf8(reset.errors));
+    }
   }
+
+  RunResult result = cli.run(args, input, envs);
+
+  if (result.exitCode != 0)
+    return fail(QString::fromUtf8(result.errors));
 
   Commit commit = stashRef().target();
 
-  if (commit.id() == before) {
-    // "No local changes to save"
-    emit d->notifier->gitCommandFailed(tr("stash"),
-                                       QString::fromUtf8(result.output));
-    return Commit();
+  // "No local changes to save"
+  if (commit.id() == before)
+    return fail(QString::fromUtf8(result.output));
+
+  // The stashed files are still staged in the index itself.
+  if (copy) {
+    RunResult reset = unstage(cli, files);
+    if (reset.exitCode != 0)
+      fail(QString::fromUtf8(reset.errors));
   }
 
   emit d->notifier->referenceUpdated(stashRef());
