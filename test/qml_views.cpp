@@ -6,6 +6,7 @@
 //
 
 #include "Test.h"
+#include "conf/Settings.h"
 #include "dialogs/AboutDialog.h"
 #include "dialogs/AccountDialog.h"
 #include "dialogs/AddRemoteDialog.h"
@@ -78,6 +79,21 @@ void handleMessage(QtMsgType type, const QMessageLogContext &context,
     sPrevious(type, context, message);
 }
 
+// The visible items with this property set to this text.
+QList<QQuickItem *> visibleItems(QQuickItem *root, const char *property,
+                                 const QString &text) {
+  QList<QQuickItem *> items;
+  for (QQuickItem *child : root->childItems()) {
+    if (!child->isVisible())
+      continue;
+    if (child->property(property).toString() == text)
+      items.append(child);
+    items.append(visibleItems(child, property, text));
+  }
+
+  return items;
+}
+
 } // namespace
 
 // Opens the main window and every QML dialog and checks that their QML
@@ -90,6 +106,8 @@ private slots:
   void mainWindow();
   void dialogs();
   void settings();
+  void settingsSearch();
+  void repoSettingsSearch();
   void search();
   void menu();
   void submenu();
@@ -233,6 +251,105 @@ void TestQmlViews::settings() {
   for (int i = ConfigDialog::General; i <= ConfigDialog::Lfs; ++i)
     config->setSection(i);
   check(config, "ConfigDialog");
+}
+
+void TestQmlViews::settingsSearch() {
+  sMessages.clear();
+  SettingsDialog dialog(SettingsDialog::Diff);
+  dialog.setAttribute(Qt::WA_DeleteOnClose, false);
+  dialog.show();
+  dialog.activateWindow();
+  QVERIFY(qWaitForWindowActive(&dialog));
+  qWait(50);
+
+  QQuickWidget *view = dialog.findChild<QQuickWidget *>();
+  QQuickItem *root = view->rootObject();
+  QQuickItem *field = root->findChild<QQuickItem *>("settingsSearch");
+  QVERIFY(field);
+  QVERIFY(!field->property("focused").toBool());
+
+  // The settings of all the sections that have both words, and only those.
+  keyClick(view, Qt::Key_F, Qt::ControlModifier);
+  QVERIFY(field->property("focused").toBool());
+  keyClicks(view, "Fetch something");
+  QCOMPARE(root->property("matchCount").toInt(), 0);
+  QVERIFY(!visibleItems(root, "text", "No settings match.").isEmpty());
+  keyClick(view, Qt::Key_A, Qt::ControlModifier);
+  keyClicks(view, "fetching PRUNE");
+  QCOMPARE(root->property("matchCount").toInt(), 1);
+  QCOMPARE(visibleItems(root, "label", "After actions").size(), 1);
+  QVERIFY(visibleItems(root, "label", "Fetch").isEmpty());
+  QVERIFY(visibleItems(root, "label", "Context lines").isEmpty());
+
+  // A setting that is changed in the results is changed in its section.
+  Settings *settings = Settings::instance();
+  bool prune = settings->value(Setting::Id::PruneAfterFetch).toBool();
+  QList<QQuickItem *> checks = visibleItems(root, "setting", "PruneAfterFetch");
+  QCOMPARE(checks.size(), 1);
+  QMetaObject::invokeMethod(checks.first(), "click");
+  QCOMPARE(settings->value(Setting::Id::PruneAfterFetch).toBool(), !prune);
+  dialog.setSection(SettingsDialog::General);
+  QVERIFY(!root->property("searching").toBool());
+  QCOMPARE(field->property("text").toString(), QString());
+  checks = visibleItems(root, "setting", "PruneAfterFetch");
+  QCOMPARE(checks.size(), 1);
+  QCOMPARE(checks.first()->property("checked").toBool(), !prune);
+  settings->setValue(Setting::Id::PruneAfterFetch, prune);
+
+  // The titles count, and so do the options of a combo box and the hotkeys.
+  keyClick(view, Qt::Key_F, Qt::ControlModifier);
+  keyClicks(view, "signing x.509");
+  QCOMPARE(root->property("matchCount").toInt(), 1);
+  QCOMPARE(visibleItems(root, "label", "Key type").size(), 1);
+  keyClick(view, Qt::Key_A, Qt::ControlModifier);
+  keyClicks(view, "hotkeys");
+  QCOMPARE(root->property("matchCount").toInt(), dialog.hotkeys().size());
+
+  // A special character of a regular expression is only a character.
+  keyClick(view, Qt::Key_A, Qt::ControlModifier);
+  keyClicks(view, "(-w");
+  QCOMPARE(root->property("matchCount").toInt(), 1);
+  QCOMPARE(visibleItems(root, "label", "Whitespace").size(), 1);
+
+  // Escape leaves the search, and the next one closes the dialog.
+  keyClick(view, Qt::Key_Escape);
+  QVERIFY(!root->property("searching").toBool());
+  QVERIFY(dialog.isVisible());
+  QCOMPARE(dialog.section(), static_cast<int>(SettingsDialog::General));
+  keyClick(view, Qt::Key_Escape);
+  QVERIFY(!dialog.isVisible());
+
+  QVERIFY2(sMessages.isEmpty(), qPrintable(sMessages.join('\n')));
+}
+
+void TestQmlViews::repoSettingsSearch() {
+  sMessages.clear();
+  ConfigDialog dialog(mWindow->currentView());
+  dialog.setAttribute(Qt::WA_DeleteOnClose, false);
+  dialog.show();
+  dialog.activateWindow();
+  QVERIFY(qWaitForWindowActive(&dialog));
+  qWait(50);
+
+  QQuickWidget *view = dialog.findChild<QQuickWidget *>();
+  QQuickItem *root = view->rootObject();
+
+  // A list is shown as a whole.
+  keyClick(view, Qt::Key_F, Qt::ControlModifier);
+  keyClicks(view, "remote repositories");
+  QCOMPARE(root->property("matchCount").toInt(), 1);
+  QVERIFY(!visibleItems(root, "text", "Add Remote").isEmpty());
+
+  // Settings that the repository doesn't have aren't found.
+  keyClick(view, Qt::Key_A, Qt::ControlModifier);
+  keyClicks(view, "lfs");
+  QVERIFY(!dialog.lfsInitialized());
+  QCOMPARE(root->property("matchCount").toInt(), 1);
+  QCOMPARE(visibleItems(root, "label", "Initialize").size(), 1);
+  QVERIFY(visibleItems(root, "label", "Server URL").isEmpty());
+
+  dialog.close();
+  QVERIFY2(sMessages.isEmpty(), qPrintable(sMessages.join('\n')));
 }
 
 void TestQmlViews::search() {

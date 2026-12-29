@@ -137,7 +137,7 @@ public:
   Q_INVOKABLE void initializeLfs();
   Q_INVOKABLE void deinitializeLfs();
   Q_INVOKABLE void trackLfs(const QString &pattern, bool tracked);
-  Q_INVOKABLE QString lfsSetting(const QString &key) const;
+  Q_INVOKABLE QString lfsSetting(const QString &key);
   Q_INVOKABLE void setLfsConfig(const QString &key, const QVariant &value);
   Q_INVOKABLE void showLfsEnvironment();
 
@@ -161,6 +161,7 @@ private:
   int mSection = General;
   QStringList mLfsIncluded;
   QStringList mLfsExcluded;
+  QStringList mLfsEnvironment;
 };
 
 #endif

@@ -524,8 +524,16 @@ void ConfigDialog::trackLfs(const QString &pattern, bool tracked) {
   emit lfsChanged();
 }
 
-QString ConfigDialog::lfsSetting(const QString &key) const {
-  for (const QString &string : git::Repository(mRepo).lfsEnvironment()) {
+QString ConfigDialog::lfsSetting(const QString &key) {
+  // Without LFS the settings aren't shown, and git-lfs may not be installed.
+  if (!lfsInitialized())
+    return QString();
+
+  // Run git-lfs once for all the settings.
+  if (mLfsEnvironment.isEmpty())
+    mLfsEnvironment = mRepo.lfsEnvironment();
+
+  for (const QString &string : std::as_const(mLfsEnvironment)) {
     if (string.section('=', 0, 0) == key)
       return string.section('=', 1).section(' ', 0, 0);
   }
@@ -543,6 +551,8 @@ void ConfigDialog::setLfsConfig(const QString &key, const QVariant &value) {
   } else {
     config.setValue(key, value.toString());
   }
+
+  mLfsEnvironment.clear();
 }
 
 void ConfigDialog::showLfsEnvironment() {

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic as Controls
 import QtQuick.Layouts
 import Gittyup
+import "SettingsSearch.js" as Search
 
 // The application settings. 'dialog' is the C++ SettingsDialog.
 PreferencesPage {
@@ -191,6 +192,7 @@ PreferencesPage {
                 SettingRow {
                     label: qsTr("Language")
                     hint: qsTr("Takes effect after a restart")
+                    keywords: dialog.languages.map(language => language.text).join(" ")
 
                     SettingCheck {
                         id: noTranslation
@@ -258,7 +260,7 @@ PreferencesPage {
             }
 
             SettingSection {
-                visible: dialog.singleInstanceVisible
+                available: dialog.singleInstanceVisible
                 title: qsTr("Application")
 
                 SettingRow {
@@ -306,6 +308,7 @@ PreferencesPage {
 
                 SettingRow {
                     label: qsTr("Character encoding")
+                    keywords: dialog.encodings.join(" ")
 
                     ComboBox {
                         Layout.fillWidth: true
@@ -430,6 +433,7 @@ PreferencesPage {
 
                 SettingRow {
                     label: qsTr("Color theme")
+                    keywords: dialog.themes.join(" ")
                     hint: qsTr("Takes effect after a restart")
 
                     RowLayout {
@@ -751,6 +755,21 @@ PreferencesPage {
             property string recorded
             property string conflicts
 
+            readonly property var hotkeys: dialog.hotkeys
+            // The words of the filter, or of the search of all the settings.
+            property var words: Search.words(hotkeyFilter.text)
+            property string titles
+            readonly property var matches: hotkeys.map(
+                hotkey => Search.matches([titles, hotkey.group, hotkey.label, hotkey.keys].join(" "), words))
+
+            // Show the hotkeys that match the search, see SettingSection.
+            function search(words, titles) {
+                hotkeyFilter.visible = false
+                hotkeyPage.titles = titles
+                hotkeyPage.words = words
+                return matches.filter(match => match).length
+            }
+
             spacing: 12
 
             TextField {
@@ -769,7 +788,7 @@ PreferencesPage {
             }
 
             Repeater {
-                model: dialog.hotkeys
+                model: hotkeyPage.hotkeys
 
                 delegate: ColumnLayout {
                     id: hotkey
@@ -777,23 +796,11 @@ PreferencesPage {
                     required property var modelData
                     required property int index
 
-                    readonly property bool matches: {
-                        const filter = hotkeyFilter.text.toLowerCase()
-                        return filter === ""
-                               || modelData.label.toLowerCase().indexOf(filter) >= 0
-                               || modelData.group.toLowerCase().indexOf(filter) >= 0
-                               || modelData.keys.toLowerCase().indexOf(filter) >= 0
-                    }
                     readonly property bool firstOfGroup: {
-                        const all = dialog.hotkeys
                         for (let i = index - 1; i >= 0; --i) {
-                            const previous = all[i]
-                            if (previous.group !== modelData.group)
+                            if (hotkeyPage.hotkeys[i].group !== modelData.group)
                                 return true
-                            const filter = hotkeyFilter.text.toLowerCase()
-                            if (filter === "" || previous.label.toLowerCase().indexOf(filter) >= 0
-                                    || previous.group.toLowerCase().indexOf(filter) >= 0
-                                    || previous.keys.toLowerCase().indexOf(filter) >= 0)
+                            if (hotkeyPage.matches[i])
                                 return false
                         }
                         return true
@@ -801,7 +808,7 @@ PreferencesPage {
                     readonly property bool isRecording: hotkeyPage.recording === modelData.index
 
                     Layout.fillWidth: true
-                    visible: matches
+                    visible: hotkeyPage.matches[index]
                     spacing: 4
 
                     Text {
@@ -821,7 +828,10 @@ PreferencesPage {
 
                         Text {
                             Layout.fillWidth: true
-                            text: hotkey.modelData.label
+                            textFormat: hotkeyPage.words.length ? Text.StyledText : Text.PlainText
+                            text: hotkeyPage.words.length
+                                  ? Search.marked(hotkey.modelData.label, hotkeyPage.words, Theme.accent)
+                                  : hotkey.modelData.label
                             elide: Text.ElideRight
                             color: Theme.text
                             font.pixelSize: 13

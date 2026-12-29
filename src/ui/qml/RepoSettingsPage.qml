@@ -182,6 +182,7 @@ PreferencesPage {
 
                 SettingRow {
                     label: qsTr("Character encoding")
+                    keywords: dialog.encodings().join(" ")
 
                     ComboBox {
                         Layout.fillWidth: true
@@ -553,7 +554,7 @@ PreferencesPage {
             spacing: 20
 
             SettingSection {
-                visible: !dialog.lfsInitialized
+                available: !dialog.lfsInitialized
                 title: qsTr("Git LFS")
 
                 SettingRow {
@@ -570,7 +571,7 @@ PreferencesPage {
             }
 
             SettingSection {
-                visible: dialog.lfsInitialized
+                available: dialog.lfsInitialized
                 title: qsTr("Tracked patterns")
 
                 SettingRow {
@@ -636,7 +637,7 @@ PreferencesPage {
                 }
 
                 SettingRow {
-                    visible: dialog.lfsExcluded.length > 0
+                    available: dialog.lfsExcluded.length > 0
                     label: qsTr("Excluded")
 
                     Text {
@@ -650,7 +651,7 @@ PreferencesPage {
             }
 
             SettingSection {
-                visible: dialog.lfsInitialized
+                available: dialog.lfsInitialized
                 title: qsTr("Transfer")
 
                 SettingRow {

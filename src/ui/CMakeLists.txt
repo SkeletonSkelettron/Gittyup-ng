@@ -56,7 +56,8 @@ file(
 file(
   GLOB QML_FILES CONFIGURE_DEPENDS
   RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}
-  ${CMAKE_CURRENT_SOURCE_DIR}/qml/*.qml)
+  ${CMAKE_CURRENT_SOURCE_DIR}/qml/*.qml
+  ${CMAKE_CURRENT_SOURCE_DIR}/qml/*.js)
 qt_add_resources(
   ui
   "qml"

@@ -58,8 +58,11 @@ SettingSection {
 
     SettingRow {
         label: qsTr("Key type")
+        keywords: keyTypes.model.join(" ")
 
         ComboBox {
+            id: keyTypes
+
             Layout.fillWidth: true
             model: [qsTr("OpenPGP (gpg)"), qsTr("SSH (ssh-keygen)"), qsTr("X.509 (gpgsm)")]
             currentIndex: root.formats.indexOf(root.format)
