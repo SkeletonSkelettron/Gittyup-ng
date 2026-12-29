@@ -736,7 +736,9 @@ void TestFileContextMenu::testStashFile() {
   QVERIFY(!dir.exists("folder1/new.txt"));
   QCOMPARE(read("file2.txt"), QByteArray("changed\n"));
 
-  // Files without changes can't be stashed.
+  // Files without changes can't be stashed. The menu is empty until the view
+  // has loaded the diff again after the stash.
+  QTRY_VERIFY(repoView->diff().isValid());
   FileContextMenu unchanged(repoView, {"folder1/file2.txt"}, repo.index());
   action = unchanged.findChild<QAction *>("StashAction");
   QVERIFY(action);
