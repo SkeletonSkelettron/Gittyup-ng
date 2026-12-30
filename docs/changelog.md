@@ -1,3 +1,15 @@
+### v0.1.7 - 2026-12-31
+
+#### Changed
+
+* Undo and redo restore the branches, the tags and HEAD with git, and the log shows the reason of git when one fails
+
+#### Fixed
+
+* Undo and redo that can't restore the upstream of a branch fail and put the branches back, so that they can be tried again. Before, the branch came back without its upstream
+
+----
+
 ### v0.1.6 - 2026-12-30
 
 #### Added
