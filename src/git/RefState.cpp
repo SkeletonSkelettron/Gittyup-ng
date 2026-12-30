@@ -6,12 +6,12 @@
 //
 
 #include "RefState.h"
+#include "Cli.h"
+#include "Config.h"
 #include "Reference.h"
 #include "Repository.h"
-#include "git2/branch.h"
 #include "git2/buffer.h"
 #include "git2/config.h"
-#include "git2/errors.h"
 #include "git2/refs.h"
 #include "git2/repository.h"
 #include <algorithm>
@@ -31,21 +31,6 @@ QString configString(git_config *config, const QString &key) {
   QString result = QString::fromUtf8(buf.ptr, buf.size);
   git_buf_dispose(&buf);
   return result;
-}
-
-void setConfigString(git_config *config, const QString &key,
-                     const QString &value) {
-  if (value.isEmpty()) {
-    git_config_delete_entry(config, key.toUtf8());
-  } else {
-    git_config_set_string(config, key.toUtf8(), value.toUtf8());
-  }
-}
-
-QString lastError() {
-  const git_error *error = git_error_last();
-  return error && error->message ? QString::fromUtf8(error->message)
-                                 : QString();
 }
 
 QString shortName(const QString &name) {
@@ -202,9 +187,7 @@ bool RefState::change(const Repository &repo, const RefState &current,
   if (!canRestore(repo, current, names, &error))
     return false;
 
-  git_repository *raw = repo;
   RepositoryNotifier *notifier = repo.notifier();
-  QByteArray log = message.toUtf8();
 
   auto fail = [&error](const QString &text) {
     error = text;
@@ -228,6 +211,31 @@ bool RefState::change(const Repository &repo, const RefState &current,
     }
   }
 
+  Cli cli(repo.workdir().path());
+  auto updateRefs = [&](const QStringList &lines) {
+    QStringList args = {"update-ref", "--no-deref", "--stdin"};
+    if (!message.isEmpty())
+      args.append({"-m", message});
+    return cli.run(args, (lines.join('\n') + '\n').toUtf8());
+  };
+
+  auto detachHead = [&](const Id &id, const Id &oldId) {
+    // A null new id would delete HEAD.
+    if (!id.isValid())
+      return fail(tr("Unable to detach HEAD without a commit."));
+
+    QString command = QString("update HEAD %1").arg(id.toString());
+    if (oldId.isValid())
+      command += ' ' + oldId.toString();
+
+    RunResult result = updateRefs({command});
+    if (result.exitCode != 0) {
+      return fail(tr("Unable to restore HEAD - %1")
+                      .arg(QString::fromUtf8(result.errors).trimmed()));
+    }
+    return true;
+  };
+
   auto remove = [&](const QString &name) {
     Reference ref = repo.lookupRef(name);
     if (!ref.isValid())
@@ -235,15 +243,21 @@ bool RefState::change(const Repository &repo, const RefState &current,
 
     emit notifier->referenceAboutToBeRemoved(ref);
 
-    // libgit2 refuses to delete the branch of HEAD, which is unborn again
-    // when the first commit is undone.
+    RunResult result;
     bool unborn = (name == current.mHead && name == mHead);
-    git_reference *handle = ref;
-    int result = (isBranch(name) && !unborn) ? git_branch_delete(handle)
-                                             : git_reference_delete(handle);
-    if (result) {
-      return fail(
-          tr("Unable to remove '%1' - %2").arg(shortName(name), lastError()));
+    if (isBranch(name) && !unborn) {
+      // git branch protects checked-out branches and removes their config.
+      result = cli.run({"branch", "-D", "--", shortName(name)});
+    } else {
+      // Undoing the first commit leaves HEAD pointing to an unborn branch.
+      QString oldId = current.mRefs.value(name).toString();
+      result = updateRefs({QString("delete %1 %2").arg(name, oldId)});
+    }
+
+    if (result.exitCode != 0) {
+      return fail(tr("Unable to remove '%1' - %2")
+                      .arg(shortName(name),
+                           QString::fromUtf8(result.errors).trimmed()));
     }
 
     emit notifier->referenceRemoved(shortName(name));
@@ -263,9 +277,10 @@ bool RefState::change(const Repository &repo, const RefState &current,
     if (!blocks)
       continue;
 
+    // Detach at the same commit before deleting the checked-out branch.
     if (restoresHead && name == current.mHead &&
-        git_repository_set_head_detached(raw, current.mHeadId))
-      return fail(tr("Unable to restore HEAD - %1").arg(lastError()));
+        !detachHead(current.mHeadId, current.mHeadId))
+      return false;
 
     if (!remove(name))
       return false;
@@ -273,41 +288,53 @@ bool RefState::change(const Repository &repo, const RefState &current,
     blocking.append(name);
   }
 
-  // Create and move references next so that HEAD can point to them.
-  for (const QString &name : created + moved) {
-    bool exists = current.mRefs.contains(name);
-    if (!exists)
+  // Create and move references together so that HEAD can point to them.
+  if (!created.isEmpty() || !moved.isEmpty()) {
+    QStringList commands;
+    for (const QString &name : created) {
       emit notifier->referenceAboutToBeAdded(shortName(name));
-
-    git_reference *ref = nullptr;
-    if (git_reference_create(&ref, raw, name.toUtf8(), mRefs.value(name), 1,
-                             log)) {
-      return fail(
-          tr("Unable to restore '%1' - %2").arg(shortName(name), lastError()));
+      QString id = mRefs.value(name).toString();
+      commands.append(QString("create %1 %2").arg(name, id));
     }
 
-    git_reference_free(ref);
-
-    Reference restored = repo.lookupRef(name);
-    if (exists) {
-      emit notifier->referenceUpdated(restored);
-    } else {
-      emit notifier->referenceAdded(restored);
+    for (const QString &name : moved) {
+      QString id = mRefs.value(name).toString();
+      QString oldId = current.mRefs.value(name).toString();
+      commands.append(QString("update %1 %2 %3").arg(name, id, oldId));
     }
+
+    RunResult result = updateRefs(commands);
+    if (result.exitCode != 0) {
+      return fail(tr("Unable to restore references - %1")
+                      .arg(QString::fromUtf8(result.errors).trimmed()));
+    }
+
+    for (const QString &name : created)
+      emit notifier->referenceAdded(repo.lookupRef(name));
+    for (const QString &name : moved)
+      emit notifier->referenceUpdated(repo.lookupRef(name));
   }
 
-  // Point HEAD to its branch or commit.
-  if (restoresHead && (mHead != current.mHead || mHeadId != current.mHeadId)) {
-    int result = 0;
-    if (!mHead.isEmpty()) {
-      if (mHead != current.mHead)
-        result = git_repository_set_head(raw, mHead.toUtf8());
-    } else if (mHeadId.isValid()) {
-      result = git_repository_set_head_detached(raw, mHeadId);
-    }
+  // A symbolic HEAD only needs updating when the branch changes.
+  if (restoresHead && !mHead.isEmpty() && mHead != current.mHead) {
+    QStringList args = {"symbolic-ref"};
+    if (!message.isEmpty())
+      args.append({"-m", message});
+    args.append({"HEAD", mHead});
 
-    if (result)
-      return fail(tr("Unable to restore HEAD - %1").arg(lastError()));
+    RunResult result = cli.run(args);
+    if (result.exitCode != 0) {
+      return fail(tr("Unable to restore HEAD - %1")
+                      .arg(QString::fromUtf8(result.errors).trimmed()));
+    }
+  } else if (restoresHead && mHead.isEmpty() && mHeadId.isValid() &&
+             (!current.mHead.isEmpty() || mHeadId != current.mHeadId)) {
+    // HEAD follows any changes we just made to its branch.
+    Id oldId = current.mHeadId;
+    if (created.contains(current.mHead) || moved.contains(current.mHead))
+      oldId = mRefs.value(current.mHead);
+    if (!detachHead(mHeadId, oldId))
+      return false;
   }
 
   // Remove the references that didn't exist.
@@ -316,24 +343,36 @@ bool RefState::change(const Repository &repo, const RefState &current,
       return false;
   }
 
-  // Branches that are created again get their upstreams back, which were
-  // removed with them.
-  git_config *config = nullptr;
-  if (!git_repository_config(&config, raw)) {
-    for (const QString &name : created) {
-      if (!isBranch(name))
-        continue;
+  // Restore the saved values even if the upstream hasn't been fetched.
+  auto restoreSetting = [&](const QString &key, const QString &value) {
+    if (repo.gitConfig().value<QString>(key) == value)
+      return true;
 
-      QString branch = shortName(name);
-      QPair<QString, QString> upstream = mUpstreams.value(branch);
-      QString key = QString("branch.%1.").arg(branch);
-      if (configString(config, key + "remote") != upstream.first)
-        setConfigString(config, key + "remote", upstream.first);
-      if (configString(config, key + "merge") != upstream.second)
-        setConfigString(config, key + "merge", upstream.second);
-    }
+    QStringList args = {"config", "--local"};
+    if (value.isEmpty())
+      args.append({"--unset-all", "--", key});
+    else
+      args.append({"--replace-all", "--", key, value});
 
-    git_config_free(config);
+    RunResult result = cli.run(args);
+    // --unset-all returns 5 if the key is already absent locally.
+    if (result.exitCode == 0 || (value.isEmpty() && result.exitCode == 5))
+      return true;
+
+    return fail(tr("Unable to restore '%1' - %2")
+                    .arg(key, QString::fromUtf8(result.errors).trimmed()));
+  };
+
+  for (const QString &name : created) {
+    if (!isBranch(name))
+      continue;
+
+    QString branch = shortName(name);
+    QString key = QString("branch.%1.").arg(branch);
+    const auto upstream = mUpstreams.value(branch);
+    if (!restoreSetting(key + "remote", upstream.first) ||
+        !restoreSetting(key + "merge", upstream.second))
+      return false;
   }
 
   emit notifier->referenceUpdated(repo.head());

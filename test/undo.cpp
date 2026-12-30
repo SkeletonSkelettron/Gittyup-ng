@@ -113,11 +113,17 @@ void TestUndo::branches() {
   QCOMPARE(mHistory->undoText(), QString("Create Branch feature"));
   QVERIFY(mHistory->undo());
   QVERIFY(!mRepo->lookupBranch("feature").isValid());
+
+  // The branch had no upstream, even if its name now has stale settings.
+  git::Config config = mRepo->gitConfig();
+  config.setValue("branch.feature.remote", QString("stale"));
+  config.setValue("branch.feature.merge", QString("refs/heads/old"));
   QVERIFY(mHistory->redo());
   QVERIFY(mRepo->lookupBranch("feature").isValid());
+  QVERIFY(config.value<QString>("branch.feature.remote").isEmpty());
+  QVERIFY(config.value<QString>("branch.feature.merge").isEmpty());
 
   // Delete restores the branch and its upstream.
-  git::Config config = mRepo->gitConfig();
   config.setValue("branch.feature.remote", QString("origin"));
   config.setValue("branch.feature.merge", QString("refs/heads/feature"));
   mHistory->check();
@@ -125,6 +131,16 @@ void TestUndo::branches() {
   mRepo->lookupBranch("feature").remove();
   mHistory->check();
   QCOMPARE(mHistory->undoText(), QString("Delete Branch feature"));
+
+  // A failed config write rolls back the branch and allows a retry.
+  QFile lock(mRepo->dir().filePath("config.lock"));
+  QVERIFY(lock.open(QFile::WriteOnly));
+  lock.close();
+  bool restored = mHistory->undo();
+  QVERIFY(lock.remove());
+  QVERIFY(!restored);
+  QVERIFY(!mRepo->lookupBranch("feature").isValid());
+
   QVERIFY(mHistory->undo());
   git::Branch branch = mRepo->lookupBranch("feature");
   QVERIFY(branch.isValid());
@@ -374,6 +390,14 @@ void TestUndo::otherWorktree() {
   QVERIFY(mRepo->head().isDetachedHead());
   QCOMPARE(git({"status", "--porcelain"}), QString());
   git({"worktree", "remove", "--force", path});
+  QVERIFY(mHistory->undo());
+  QCOMPARE(mRepo->head().name(), mMain);
+
+  // Redo detaches HEAD at the other commit without moving the branch.
+  QVERIFY(mHistory->redo());
+  QVERIFY(mRepo->isHeadDetached());
+  QCOMPARE(head(), second.id());
+  QCOMPARE(mRepo->lookupBranch(mMain).target().id(), mFirst);
   QVERIFY(mHistory->undo());
   QCOMPARE(mRepo->head().name(), mMain);
 }
