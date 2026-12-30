@@ -9,7 +9,6 @@
 #include "git2/buffer.h"
 #include "git2/config.h"
 #include "git2/errors.h"
-#include "git2/refs.h"
 #include "git2/repository.h"
 #include "git2/sys/errors.h"
 #include <QCoreApplication>
@@ -214,12 +213,12 @@ QByteArray sign(git_repository *repo, const QByteArray &content,
   return out;
 }
 
-int createCommit(git_oid *id, git_repository *repo, const char *updateRef,
-                 const git_signature *author, const git_signature *committer,
-                 const char *message, const git_tree *tree, size_t count,
+int createCommit(git_oid *id, git_repository *repo, const git_signature *author,
+                 const git_signature *committer, const char *message,
+                 const git_tree *tree, size_t count,
                  const git_commit *parents[]) {
   if (!isEnabled(repo))
-    return git_commit_create(id, repo, updateRef, author, committer, nullptr,
+    return git_commit_create(id, repo, nullptr, author, committer, nullptr,
                              message, tree, count, parents);
 
   git_buf buf = GIT_BUF_INIT;
@@ -238,51 +237,8 @@ int createCommit(git_oid *id, git_repository *repo, const char *updateRef,
     return -1;
   }
 
-  if (int error = git_commit_create_with_signature(
-          id, repo, content.constData(), signature.constData(), nullptr))
-    return error;
-
-  if (!updateRef)
-    return 0;
-
-  // Move the reference from the first parent like git_commit_create() does.
-  QByteArray summary = QByteArray(message).split('\n').value(0);
-  QByteArray log = (count == 0 ? QByteArray("commit (initial): ")
-                    : count > 1 ? QByteArray("commit (merge): ")
-                                : QByteArray("commit: ")) +
-                   summary;
-  const git_oid *current = count ? git_commit_id(parents[0]) : nullptr;
-  return updateReference(repo, updateRef, id, current, log.constData());
-}
-
-int updateReference(git_repository *repo, const char *name, const git_oid *id,
-                    const git_oid *current, const char *log) {
-  // The branch that HEAD points to.
-  QByteArray target = name;
-  git_reference *ref = nullptr;
-  if (!git_reference_lookup(&ref, repo, name)) {
-    if (git_reference_type(ref) == GIT_REFERENCE_SYMBOLIC)
-      target = git_reference_symbolic_target(ref);
-    git_reference_free(ref);
-  }
-
-  // libgit2 compares while it holds the lock of the reference.
-  git_reference *updated = nullptr;
-  int result = current
-                   ? git_reference_create_matching(&updated, repo, target, id,
-                                                   1, current, log)
-                   : git_reference_create(&updated, repo, target, id, 0, log);
-  git_reference_free(updated);
-
-  if (result == GIT_EMODIFIED || result == GIT_EEXISTS) {
-    QString branch = QString::fromUtf8(target);
-    if (branch.startsWith("refs/heads/"))
-      branch.remove(0, 11);
-    QString error = tr("'%1' changed while the commit was made.").arg(branch);
-    git_error_set_str(GIT_ERROR_REFERENCE, error.toUtf8().constData());
-  }
-
-  return result;
+  return git_commit_create_with_signature(id, repo, content.constData(),
+                                          signature.constData(), nullptr);
 }
 
 int createRebaseCommit(git_oid *id, const git_signature *author,
@@ -296,8 +252,8 @@ int createRebaseCommit(git_oid *id, const git_signature *author,
   if (!isEnabled(repo))
     return GIT_PASSTHROUGH;
 
-  return createCommit(id, repo, nullptr, author, committer, message, tree,
-                      count, parents);
+  return createCommit(id, repo, author, committer, message, tree, count,
+                      parents);
 }
 
 QString signatureKind(git_repository *repo, const git_oid *commit) {

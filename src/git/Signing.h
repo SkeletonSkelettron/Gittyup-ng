@@ -30,19 +30,13 @@ bool isEnabled(git_repository *repo);
 QByteArray sign(git_repository *repo, const QByteArray &content,
                 const git_signature *committer, QString *error);
 
-// Create a commit like git_commit_create(), signed when commits of 'repo'
-// are signed. Sets the error of libgit2 when signing fails.
-int createCommit(git_oid *id, git_repository *repo, const char *updateRef,
-                 const git_signature *author, const git_signature *committer,
-                 const char *message, const git_tree *tree, size_t count,
+// Create a commit like git_commit_create() without a reference to update,
+// signed when commits of 'repo' are signed. Sets the error of libgit2 when
+// signing fails.
+int createCommit(git_oid *id, git_repository *repo, const git_signature *author,
+                 const git_signature *committer, const char *message,
+                 const git_tree *tree, size_t count,
                  const git_commit *parents[]);
-
-// Point the reference 'name', or the branch it points to, at 'id' if it still
-// points at 'current', or doesn't exist yet when 'current' is null, like
-// git_commit_create() moves it. Signing takes time, and another process may
-// have moved it meanwhile.
-int updateReference(git_repository *repo, const char *name, const git_oid *id,
-                    const git_oid *current, const char *log);
 
 // Creates the commits of rebases, as git_rebase_options::commit_create_cb
 // with the repository as payload.

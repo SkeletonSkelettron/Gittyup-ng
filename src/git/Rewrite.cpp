@@ -151,9 +151,8 @@ Commit Rewrite::apply(const Commit &onto, const QList<Step> &steps,
 
     git_oid id;
     QByteArray raw = message.toUtf8();
-    error = Signing::createCommit(&id, repo, nullptr, author, committer,
-                                  raw.constData(), tree, parentList.size(),
-                                  parentList.data());
+    error = Signing::createCommit(&id, repo, author, committer, raw.constData(),
+                                  tree, parentList.size(), parentList.data());
     git_tree_free(tree);
     if (error)
       return fail(lastError(), step.commit);
